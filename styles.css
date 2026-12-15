@@ -435,7 +435,7 @@ svg.ic.sm {
 /* ---------- Main Grid & Panels ---------- */
 .main-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.48fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1.58fr) minmax(0, 1fr);
   gap: 18px;
   align-items: start;
 }
@@ -674,13 +674,13 @@ th {
   letter-spacing: 0.04em;
   color: var(--ink-muted);
   background: var(--surface-subtle);
-  padding: 9px 10px;
+  padding: 9px 7px;
   border-bottom: 1px solid var(--border);
   white-space: nowrap;
 }
 
 td {
-  padding: 10px 10px;
+  padding: 10px 7px;
   border-bottom: 1px solid var(--border);
   vertical-align: top;
 }
@@ -697,10 +697,10 @@ tr.excluded-row {
   opacity: 0.5;
 }
 
-.col-check { width: 32px; }
-.col-cpt { width: 76px; }
-.col-qty { width: 46px; }
-.col-money { width: 92px; }
+.col-check { width: 28px; }
+.col-cpt { width: 68px; }
+.col-qty { width: 38px; }
+.col-money { width: auto; }
 
 .num {
   text-align: right;
