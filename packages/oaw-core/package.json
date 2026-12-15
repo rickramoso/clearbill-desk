@@ -1,0 +1,24 @@
+{
+  "name": "@clearbill-desk/oaw-core",
+  "version": "0.3.1",
+  "description": "Zero-dependency Open Agentic Web MVP Profile 0.3 browser and Node.js runtime, Neuro SAN validator, and deny-by-default sly_data firewall.",
+  "type": "module",
+  "exports": {
+    ".": "./index.js",
+    "./runtime": "./oaw-runtime.js",
+    "./validator": "./oaw-validator.js",
+    "./firewall": "./sly-firewall.js"
+  },
+  "keywords": [
+    "open-agentic-web",
+    "neuro-san",
+    "mcp",
+    "multi-agent",
+    "browser-agents",
+    "sly-data"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

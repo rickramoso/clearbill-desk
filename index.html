@@ -56,7 +56,7 @@
           <svg class="ic sm" viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"/></svg>
           <span class="btn-label">Run audit</span>
         </button>
-        <button id="openPasteBtn" class="btn lg">Paste raw bill</button>
+        <button id="openPasteBtn" class="btn lg">Import PDF or text</button>
       </div>
     </section>
 
@@ -200,7 +200,7 @@
             </div>
 
             <div class="ask-row">
-              <input id="queryInput" class="input" placeholder="Ask a follow-up, e.g. focus on NCCI bundling" aria-label="Follow-up audit question" />
+              <input id="queryInput" class="input" placeholder="Try: only check duplicates, explain CPT 36415, or clear workspace" aria-label="Follow-up audit question" />
               <button id="askAgentBtn" class="btn">Ask</button>
             </div>
 
@@ -335,8 +335,8 @@
         <div class="panel">
           <div class="panel-head">
             <div>
-              <h2 class="panel-title">Peer manifest and network validator</h2>
-              <p class="muted">Paste any CORS-enabled <code>agent-manifest.json</code> URL to check MVP 0.3 conformance live.</p>
+              <h2 class="panel-title">Peer manifest validator and live runner</h2>
+              <p class="muted">Paste any CORS-enabled <code>agent-manifest.json</code> URL to validate MVP 0.3 conformance, discover MCP tools, and test cross-origin execution live.</p>
             </div>
           </div>
           <div class="ask-row" style="margin-bottom: 10px;">
@@ -348,7 +348,14 @@
             <button class="btn sm peer-quick" data-url="./agent-manifest.json">ClearBill local</button>
           </div>
           <div id="peerValidationBadge" style="margin-bottom: 10px;"></div>
-          <pre id="peerInspectOutput" class="code-panel">Select "Validate" to fetch and check a peer agent-manifest.json and its Neuro SAN network.</pre>
+          <div id="peerLiveBox" class="peer-live-box" style="display: none;">
+            <div class="code-label">Run live cross-origin query against validated peer (consent gated)</div>
+            <div class="ask-row">
+              <input id="peerLiveQuery" class="input" placeholder="Enter an anonymous query for this peer network" aria-label="Live peer query" />
+              <button id="peerRunLiveBtn" class="btn primary sm">Test peer live</button>
+            </div>
+          </div>
+          <pre id="peerInspectOutput" class="code-panel">Select "Validate" to fetch and check a peer agent-manifest.json, its Neuro SAN network, and public MCP tools.</pre>
         </div>
       </div>
     </section>
@@ -365,13 +372,24 @@
     </div>
   </footer>
 
-  <!-- PASTE RAW BILL MODAL -->
+  <!-- IMPORT PDF OR RAW BILL MODAL -->
   <div id="pasteModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="pasteTitle">
     <div class="modal">
-      <div class="modal-kicker">Local parser and automatic PHI scrubber</div>
-      <h3 id="pasteTitle">Paste a raw itemized bill</h3>
-      <p class="muted">Paste lines with 5-digit CPT codes and prices, such as <code>99284 Emergency visit $3200</code>. The browser moves names, SSNs, birth dates, and member IDs into local <code>sly_data</code> before parsing.</p>
-      <textarea id="rawBillTextarea" class="textarea" rows="8" style="margin-top:12px;" placeholder="Patient: Jordan Rivera&#10;Member ID: UHC-55419022&#10;99284 Emergency Dept Level 4 $3400&#10;93000 Electrocardiogram Complete $420&#10;93000 Electrocardiogram Complete $420&#10;80053 Comprehensive Metabolic Panel $390&#10;36415 Routine Venipuncture $175"></textarea>
+      <div class="modal-kicker">100% browser-local parser and PHI scrubber</div>
+      <h3 id="pasteTitle">Import a PDF, CSV, or raw itemized bill</h3>
+      <p class="muted">Drop a hospital bill PDF or paste text lines with 5-digit CPT codes and dollar amounts. Files stay in browser memory with zero uploads, and personal details move into local <code>sly_data</code> before parsing.</p>
+      <div id="pdfDropzone" class="dropzone" tabindex="0" role="button" aria-label="Upload PDF, CSV, or text medical bill">
+        <input id="billFileInput" type="file" accept=".pdf,.txt,.csv,application/pdf,text/plain,text/csv" hidden />
+        <div class="dropzone-main">
+          <strong>Drop a .pdf, .csv, or .txt statement here</strong> or click to browse
+        </div>
+        <div class="dropzone-sub" id="dropzoneStatus">Parsed locally in your browser (0 bytes uploaded)</div>
+      </div>
+      <div class="btn-row spread" style="margin: 10px 0 6px;">
+        <span class="muted" style="font-size: 12px;">Need a test PDF?</span>
+        <button id="downloadSamplePdfBtn" type="button" class="btn sm">Download sample hospital bill .pdf</button>
+      </div>
+      <textarea id="rawBillTextarea" class="textarea" rows="7" placeholder="Patient: Jordan Rivera&#10;Member ID: UHC-55419022&#10;99284 Emergency Dept Level 4 $3400&#10;93000 Electrocardiogram Complete $420&#10;93000 Electrocardiogram Complete $420&#10;80053 Comprehensive Metabolic Panel $390&#10;36415 Routine Venipuncture $175"></textarea>
       <div class="modal-actions">
         <button id="pasteCancelBtn" class="btn">Cancel</button>
         <button id="pasteImportBtn" class="btn primary">Scrub PII and load lines</button>

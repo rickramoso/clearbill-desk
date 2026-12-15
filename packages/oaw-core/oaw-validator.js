@@ -1,5 +1,5 @@
 /**
- * oaw-validator.js — Zero-dependency Open Agentic Web MVP Profile 0.3 Validator
+ * oaw-validator.js: Zero-dependency Open Agentic Web MVP Profile 0.3 Validator.
  * Validates agent-manifest.json and Neuro SAN HOCON-JSON network definitions
  * before any model or peer execution (Spec Sections 2.1, 3.1, 3.3, 6).
  */

@@ -1,7 +1,12 @@
 import { OpenAgenticRuntime } from "./packages/oaw-core/oaw-runtime.js";
-import { validateManifest, validateNetwork } from "./packages/oaw-core/oaw-validator.js";
 import { SlyDataFirewall } from "./packages/oaw-core/sly-firewall.js";
 import { registerActions } from "./site-actions.js";
+import { registerClearBillLocalExecutors } from "./clearbill-engine.js";
+import {
+  extractTextFromPdfBytes,
+  parseBillText,
+  generateSampleHospitalBillPdfBytes
+} from "./bill-parser.js";
 import { SAMPLE_BILLS } from "./sample-bills.js";
 
 const $ = (id) => document.getElementById(id);
@@ -42,6 +47,8 @@ class ClearBillController {
     });
 
     registerActions(this.runtime.getActionRegistryFacade(), this);
+    registerClearBillLocalExecutors(this.runtime, this);
+    this._lastInspectedPeerUrl = null;
   }
 
   async boot() {
@@ -484,62 +491,23 @@ class ClearBillController {
     list.scrollTop = list.scrollHeight;
   }
 
-  // ---------- Paste Raw Bill Modal + Automatic Local PHI Scrubber ----------
+  // ---------- Import PDF/CSV/Text Modal + Automatic Local PHI Scrubber ----------
   bindPasteModal() {
     const modal = $("pasteModal");
-    $("openPasteBtn").addEventListener("click", () => {
-      modal.classList.add("open");
-      $("rawBillTextarea").focus();
-    });
-    $("pasteCancelBtn").addEventListener("click", () => modal.classList.remove("open"));
-    $("pasteImportBtn").addEventListener("click", () => {
-      const raw = $("rawBillTextarea").value.trim();
-      if (!raw) {
-        this.showToast("Paste bill lines first (e.g. 99284 Emergency Visit $3200).");
-        return;
-      }
+    const dropzone = $("pdfDropzone");
+    const fileInput = $("billFileInput");
+    const dropStatus = $("dropzoneStatus");
 
-      // Scrub PII/PHI automatically into browser-local sly_data!
-      this.firewall.clear();
-      this.firewall.setPrivateFields({ locale: "en-US", currency: "USD" });
-      const { sanitized, redactedFields } = this.firewall.scrubText(raw);
-
-      // Parse 5-digit CPT codes + prices from each line
-      const parsedItems = [];
-      const lines = sanitized.split(/\r?\n/);
-      for (const line of lines) {
-        const cptMatch = line.match(/\b(\d{5})\b/);
-        const priceMatch = line.match(/\$?\s*([0-9]{1,3}(?:,[0-9]{3})*(?:\.\d{2})?|[0-9]+(?:\.\d{2})?)\s*$/);
-        if (cptMatch && priceMatch) {
-          const cpt = cptMatch[1];
-          const amt = Number(priceMatch[1].replace(/,/g, ""));
-          if (amt > 0) {
-            const desc = line
-              .replace(cptMatch[0], "")
-              .replace(priceMatch[0], "")
-              .replace(/^[-:|,\s]+|[-:|,\s]+$/g, "")
-              .trim() || `Medical Service CPT ${cpt}`;
-            parsedItems.push({
-              cpt,
-              description: desc,
-              qty: 1,
-              unitPrice: amt,
-              billed: amt,
-              serviceDate: new Date().toISOString().slice(0, 10)
-            });
-          }
-        }
-      }
-
-      if (parsedItems.length === 0) {
+    const loadParsedResult = (parsed, sourceLabel) => {
+      if (!parsed.items || parsed.items.length === 0) {
         this.showToast("No CPT + price lines found. Include a 5-digit CPT code and dollar amount per line.");
-        return;
+        return false;
       }
 
-      this.state.providerName = "Custom Uploaded Statement";
+      this.state.providerName = parsed.providerName || sourceLabel || "Uploaded Medical Statement";
       this.state.facilityType = "Healthcare Facility";
-      this.state.serviceDate = new Date().toISOString().slice(0, 10);
-      this.state.items = parsedItems;
+      this.state.serviceDate = parsed.serviceDate || new Date().toISOString().slice(0, 10);
+      this.state.items = parsed.items;
       this.state.excludedIndices.clear();
       this.state.findings = null;
       this.state.totalBenchmark = null;
@@ -558,7 +526,95 @@ class ClearBillController {
       this.renderPrivacyDiff();
       this.renderLetterBox();
       modal.classList.remove("open");
-      this.showToast(`Loaded ${parsedItems.length} CPT lines and scrubbed ${redactedFields.length} PII field(s) into local sly_data.`);
+      this.showToast(
+        `Loaded ${parsed.items.length} CPT line(s) from ${sourceLabel} and scrubbed ${parsed.redactedFields.length} PII field(s) into local sly_data.`
+      );
+      return true;
+    };
+
+    const handleFile = async (file) => {
+      if (!file) return;
+      dropStatus.textContent = `Reading ${file.name} locally in browser memory...`;
+      try {
+        let extractedText = "";
+        const isPdf = file.type === "application/pdf" || /\.pdf$/i.test(file.name);
+        if (isPdf) {
+          const buf = await file.arrayBuffer();
+          extractedText = await extractTextFromPdfBytes(new Uint8Array(buf));
+          if (!extractedText) {
+            throw new Error("No extractable text found in this PDF (scanned image PDFs need OCR first).");
+          }
+        } else {
+          extractedText = await file.text();
+        }
+        $("rawBillTextarea").value = extractedText;
+        const parsed = parseBillText(extractedText, this.firewall);
+        if (parsed.items.length > 0) {
+          dropStatus.textContent = `${file.name}: extracted ${parsed.items.length} CPT lines, scrubbed ${parsed.redactedFields.length} PII fields locally.`;
+          loadParsedResult(parsed, file.name);
+        } else {
+          dropStatus.textContent = `${file.name} extracted into text box below; review lines and click load.`;
+          this.showToast("Text extracted locally. Check CPT + dollar formatting below, then click load.");
+        }
+      } catch (err) {
+        dropStatus.textContent = `Local read error: ${err.message}`;
+        this.showToast(`Could not parse ${file.name}: ${err.message}`);
+      } finally {
+        fileInput.value = "";
+      }
+    };
+
+    $("openPasteBtn").addEventListener("click", () => {
+      dropStatus.textContent = "Parsed locally in your browser (0 bytes uploaded)";
+      modal.classList.add("open");
+      $("rawBillTextarea").focus();
+    });
+
+    dropzone.addEventListener("click", () => fileInput.click());
+    dropzone.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        fileInput.click();
+      }
+    });
+    fileInput.addEventListener("change", (e) => handleFile(e.target.files?.[0]));
+
+    dropzone.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      dropzone.classList.add("dragover");
+    });
+    dropzone.addEventListener("dragleave", () => dropzone.classList.remove("dragover"));
+    dropzone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dropzone.classList.remove("dragover");
+      const file = e.dataTransfer?.files?.[0];
+      if (file) handleFile(file);
+    });
+
+    $("downloadSamplePdfBtn").addEventListener("click", () => {
+      const pdfBytes = generateSampleHospitalBillPdfBytes();
+      const blob = new Blob([pdfBytes], { type: "application/pdf" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "sample-hospital-bill.pdf";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      dropStatus.textContent = "Downloaded sample-hospital-bill.pdf. Drop it here to test local PDF extraction.";
+      this.showToast("Generated sample-hospital-bill.pdf locally.");
+    });
+
+    $("pasteCancelBtn").addEventListener("click", () => modal.classList.remove("open"));
+    $("pasteImportBtn").addEventListener("click", () => {
+      const raw = $("rawBillTextarea").value.trim();
+      if (!raw) {
+        this.showToast("Drop a PDF or paste bill lines first (e.g. 99284 Emergency Visit $3200).");
+        return;
+      }
+      const parsed = parseBillText(raw, this.firewall);
+      loadParsedResult(parsed, "pasted text");
     });
   }
 
@@ -683,7 +739,10 @@ class ClearBillController {
       this.resetPipeline();
       $("traceList").innerHTML = "";
       try {
-        await this.runtime.run(queryText);
+        const outcome = await this.runtime.run(queryText);
+        if (outcome?.text && this.runtime.isBYOKEnabled()) {
+          this.renderSummary(outcome.text);
+        }
         this.renderPrivacyDiff();
         this.showToast("Audit complete.");
       } catch (err) {
@@ -707,6 +766,14 @@ class ClearBillController {
       const q = $("queryInput").value.trim();
       if (!q) return;
       executeAudit(q);
+    });
+
+    $("queryInput").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        const q = $("queryInput").value.trim();
+        if (q) executeAudit(q);
+      }
     });
 
     $("rehydrateToggle").addEventListener("change", () => this.renderLetterBox());
@@ -829,41 +896,49 @@ class ClearBillController {
     const inspectManifest = async (url) => {
       const out = $("peerInspectOutput");
       const badge = $("peerValidationBadge");
+      const liveBox = $("peerLiveBox");
       out.textContent = `Fetching ${url}...`;
       badge.innerHTML = "";
+      liveBox.style.display = "none";
+      this._lastInspectedPeerUrl = null;
       try {
-        const res = await fetch(url, { mode: "cors", credentials: "omit" });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const manifest = await res.json();
-        const mCheck = validateManifest(manifest);
-
-        let netSummary = null;
-        if (mCheck.valid && manifest.networks?.[0]?.hocon) {
-          const base = new URL(url, window.location.href);
-          const netUrl = new URL(manifest.networks[0].hocon, base).href;
-          const nRes = await fetch(netUrl, { mode: "cors", credentials: "omit" });
-          if (nRes.ok) {
-            const netJson = await nRes.json();
-            const nCheck = validateNetwork(netJson, manifest.networks[0].front_man);
-            netSummary = {
-              networkUrl: netUrl,
-              valid: nCheck.valid,
-              frontAgent: nCheck.frontAgent,
-              toolCount: netJson.tools?.length || 0,
-              errors: nCheck.errors
-            };
-          }
-        }
+        const report = await this.runtime.inspectPeerManifest(url, { discoverMcp: true });
+        const allOk =
+          report.manifestValidation.valid &&
+          (!report.networkValidation || report.networkValidation.valid);
 
         const pill = document.createElement("span");
-        const allOk = mCheck.valid && (!netSummary || netSummary.valid);
         pill.className = `status-tag ${allOk ? "" : "danger"}`;
+        const mcpCount = report.mcpEndpoints.reduce(
+          (sum, ep) => sum + (ep.discoveredTools?.length || 0),
+          0
+        );
         pill.textContent = allOk
-          ? `Conforming OAW MVP 0.3 (${manifest.networks?.[0]?.name || "ok"})`
-          : `Non-conforming (${mCheck.errors.length} errors)`;
+          ? `Conforming OAW MVP 0.3 (${report.manifest.networks?.[0]?.name || "ok"}, ${mcpCount} MCP tools)`
+          : `Non-conforming (${report.manifestValidation.errors.length} errors)`;
         badge.appendChild(pill);
 
-        out.textContent = JSON.stringify({ manifestValidation: mCheck, networkValidation: netSummary, manifest }, null, 2);
+        if (allOk && report.peerNetworkUrl) {
+          this._lastInspectedPeerUrl = report.peerNetworkUrl;
+          const sampleQ =
+            report.manifest.networks?.[0]?.sample_queries?.[0] ||
+            report.network?.metadata?.sample_queries?.[0] ||
+            "Run a read-only check on this peer network.";
+          $("peerLiveQuery").value = sampleQ;
+          liveBox.style.display = "block";
+        }
+
+        out.textContent = JSON.stringify(
+          {
+            manifestValidation: report.manifestValidation,
+            networkValidation: report.networkValidation,
+            peerNetworkUrl: report.peerNetworkUrl,
+            mcpEndpoints: report.mcpEndpoints,
+            manifest: report.manifest
+          },
+          null,
+          2
+        );
       } catch (err) {
         const pill = document.createElement("span");
         pill.className = "status-tag danger";
@@ -872,6 +947,41 @@ class ClearBillController {
         out.textContent = `Error: ${err.message}`;
       }
     };
+
+    $("peerRunLiveBtn").addEventListener("click", async () => {
+      if (!this._lastInspectedPeerUrl) return;
+      const query = $("peerLiveQuery").value.trim() || "Test peer network";
+      const out = $("peerInspectOutput");
+      const btn = $("peerRunLiveBtn");
+      btn.disabled = true;
+      btn.textContent = "Running...";
+      try {
+        const res = await this.runtime.runArbitraryPeer(this._lastInspectedPeerUrl, query);
+        this.renderPrivacyDiff();
+        out.textContent = JSON.stringify(
+          {
+            status: "executed_locally_in_browser",
+            peerOrigin: res.peerOrigin,
+            networkName: res.networkName,
+            frontMan: res.frontMan,
+            elapsedMs: res.elapsedMs,
+            slyDataBoundary: res.slyBoundary,
+            summary: res.summary,
+            mcpResults: res.mcpResults,
+            trace: res.trace
+          },
+          null,
+          2
+        );
+        this.showToast(`Executed peer '${res.networkName}' live across origins.`);
+      } catch (err) {
+        out.textContent = `Live peer execution stopped: ${err.message}`;
+        this.showToast(err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Test peer live";
+      }
+    });
 
     $("peerInspectBtn").addEventListener("click", () => inspectManifest($("peerInspectUrl").value.trim()));
     document.querySelectorAll(".peer-quick").forEach((btn) => {

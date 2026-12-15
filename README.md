@@ -1,46 +1,53 @@
 # ClearBill Desk and FairCare Reference Peer
 
-Browser-local multi-agent medical bill auditor and dispute drafting tool built on Open Agentic Web MVP Profile 0.3.
+Browser-local multi-agent medical bill auditor and dispute drafting workspace built on Open Agentic Web MVP Profile 0.3.
 
 - Primary site (origin 1, Cloudflare Workers): https://clearbill-desk.ricardoramos3110.workers.dev/
 - Independent peer site and public read-only MCP server (origin 2, Cloudflare Workers): https://faircare-reference-peer.ricardoramos3110.workers.dev/
-- Reusable package: [`packages/oaw-core/`](./packages/oaw-core/) (zero-dependency MVP 0.3 validator, `sly_data` firewall, and browser runtime)
+- Reusable runtime package: [`packages/oaw-core/`](./packages/oaw-core/) (domain-agnostic MVP 0.3 runtime, Neuro SAN validator, and deny-by-default `sly_data` firewall)
 
 ## Problem
 
-Hospital bills often include duplicate CPT codes, NCCI unbundling charges, arithmetic errors, and markups 3x to 8x above Medicare reference rates. Patients cannot safely paste itemized bills into hosted chatbots because statements include names, birth dates, account numbers, and insurance member IDs.
+Hospital bills often include duplicate CPT codes, NCCI unbundling charges, arithmetic mismatches, and markups 3x to 8x above Medicare reference rates. Patients cannot safely upload itemized bills to hosted chatbots because statements contain names, birth dates, SSNs, account numbers, and insurance member IDs.
 
-ClearBill Desk runs the entire audit inside the visitor's browser using Open Agentic Web MVP Profile 0.3:
+ClearBill Desk runs the entire document parsing, PHI scrubbing, and multi-agent audit inside the visitor's browser using Open Agentic Web MVP Profile 0.3:
 
-- **Neuro SAN manifest and network.** Both sites serve data-only Neuro SAN networks (`clearbill_desk.network.json` and `faircare_tariff.network.json`), `agent-manifest.json`, `links.json`, `.well-known/nsdeploy.json`, `.well-known/agent-card.json`, and `/bridge/action-bridge.html`.
-- **Cross-origin peer composition.** When `clearbill_coordinator` needs public CPT reference rates, NCCI bundling rules, or patient billing protections, the runtime stops at a consent dialog. After the visitor approves, the browser fetches `faircare_tariff` over CORS from the second origin, validates its schema, and calls FairCare's public JSON-RPC 2.0 MCP endpoint (`/mcp`).
-- **Local `sly_data` isolation and pluggable inference.** The site works with zero API keys in its local deterministic mode and supports visitor-supplied keys (Mozilla Otari, OpenAI, OpenRouter, or local Ollama). Patient identifiers stay in browser-local `sly_data` (deny-by-default across origins) and re-hydrate only inside the browser when exporting the dispute packet after confirmation.
+- **100% browser-local PDF, CSV, and text import.** Visitors can drop a hospital bill PDF (or download the built-in sample PDF to test) and parse CPT line items in browser memory with zero server uploads. Names, SSNs, DOBs, emails, phones, account numbers, and member IDs move into browser-local `sly_data` before parsing.
+- **Neuro SAN manifest and network.** Both origins serve data-only Neuro SAN networks (`clearbill_desk.network.json` and `faircare_tariff.network.json`), `agent-manifest.json`, `links.json`, `.well-known/nsdeploy.json`, `.well-known/agent-card.json`, and `/bridge/action-bridge.html`.
+- **True multi-agent tool calling and cross-origin peer composition.** With a visitor-supplied router key (Mozilla Otari, OpenAI, OpenRouter, or local Ollama), `oaw-core` runs a multi-turn OpenAI-compatible function-calling loop directly over the Neuro SAN `tools[]` graph (subagents, local site actions with JSON Schema validation and HITL confirmation, cross-origin peers, and dynamically discovered CORS MCP tools). Without an API key, ClearBill Desk runs intent-aware local executors in `clearbill-engine.js` while still executing cross-origin peers dynamically through `oaw-core`.
+- **Dynamic peer validator and live runner.** In the Conformance lab tab, developers can paste any CORS-enabled MVP 0.3 `agent-manifest.json` URL, validate its manifest and Neuro SAN network, inspect discovered MCP tools (`tools/list`), and run a consent-gated live query against that peer.
 
 ## Architecture
 
 ```text
 Browser tab (https://clearbill-desk.ricardoramos3110.workers.dev/)
-├── clearbill_coordinator (front_man)
-│   ├── website_get_bill_workspace        [read]
-│   ├── bill_auditor                      [local agent: duplicates, arithmetic, CPT scan]
-│   ├── Origin consent gate + sly_data firewall (deny-by-default)
-│   │     └── Cross-origin CORS fetch to faircare-reference-peer.ricardoramos3110.workers.dev
-│   │           ├── /agent-manifest.json
-│   │           ├── /faircare_tariff.network.json (validated and run in caller browser)
-│   │           └── POST /mcp (JSON-RPC 2.0: lookup_cpt_rate, check_bundling_rules, get_patient_rights)
-│   ├── website_flag_billing_issues       [write: audit table and reference bar chart]
-│   ├── dispute_drafter                   [local engine or visitor BYOK router]
-│   ├── website_update_dispute_draft      [write]
-│   └── website_export_dispute_packet     [irreversible: browser confirmation modal]
+├── bill-parser.js (local PDF/CSV/text extractor + sample PDF generator, 0 bytes uploaded)
+├── clearbill-engine.js (intent-aware zero-key domain executors, outside oaw-core)
+└── packages/oaw-core/ (100% domain-agnostic OAW MVP 0.3 runtime)
+    ├── oaw-validator.js (manifest, Neuro SAN tools[], JSON Schema action args, peer URLs)
+    ├── sly-firewall.js  (local PII scrubber + deny-by-default cross-origin boundary)
+    └── oaw-runtime.js   (BYOK multi-turn tool calling + dynamic peer & CORS MCP runner)
+          ├── Local site actions: get_bill_workspace [read], flag_billing_issues [write],
+          │   update_dispute_draft [write], export_dispute_packet [irreversible],
+          │   clear_case_workspace [irreversible]
+          └── Origin consent gate + sly_data firewall (deny-by-default)
+                └── Cross-origin CORS fetch -> faircare-reference-peer.ricardoramos3110.workers.dev
+                      ├── /agent-manifest.json
+                      ├── /faircare_tariff.network.json (validated and run in caller browser)
+                      └── POST /mcp (JSON-RPC 2.0: tools/list + tools/call)
 ```
 
 ## Reusable package (`packages/oaw-core/`)
 
-Developers can import these zero-dependency ESM modules in a browser or Node.js:
+`packages/oaw-core/` has zero dependencies and zero medical-domain coupling. Developers can import it in any browser app or Node.js 20+ project:
 
-- **`packages/oaw-core/oaw-validator.js`.** Validates `agent-manifest.json` (`front_man`, `hocon`, `peer_policy`), Neuro SAN `tools[]` definitions (rejects missing references, duplicate names, unresolved HOCON directives, and inline code), JSON Schema action arguments, and section 3.2 peer URLs.
-- **`packages/oaw-core/sly-firewall.js`.** Strips PII and PHI into local `sly_data`, filters outbound peer payloads with deny-by-default allowlists, and re-hydrates `[REDACTED_*]` placeholders locally on export.
-- **`packages/oaw-core/oaw-runtime.js`.** Runs MVP 0.3 networks in the browser with origin consent gates, confirmation dialogs for `irreversible` site actions, cycle detection, execution budgets, a CORS JSON-RPC 2.0 MCP client, BYOK key isolation, and the 7-check section 6 interoperability self-test suite.
+```js
+import { OpenAgenticRuntime, validateManifest, validateNetwork, SlyDataFirewall } from "./packages/oaw-core/index.js";
+```
+
+- **`oaw-validator.js`.** Validates `agent-manifest.json` (`front_man`, `hocon`, `peer_policy`), Neuro SAN `tools[]` graphs (rejects missing references, duplicate names, unresolved HOCON directives, and inline executable code), JSON Schema action arguments, and section 3.2 peer URLs.
+- **`sly-firewall.js`.** Scrubs sensitive visitor fields into local `sly_data`, enforces deny-by-default allowlists across origins, and re-hydrates `[REDACTED_*]` tokens locally on export.
+- **`oaw-runtime.js`.** Runs any MVP 0.3 network with recursive subagents, multi-turn BYOK tool calling (Mozilla Otari, OpenAI, OpenRouter, Ollama), dynamic peer discovery and execution, CORS JSON-RPC 2.0 MCP discovery (`tools/list`) and invocation (`tools/call`), origin consent gates, confirmation modals for `irreversible` site actions, cycle detection, execution budgets, BYOK key isolation, and the 7-check section 6 self-test suite.
 
 ### Run unit tests
 

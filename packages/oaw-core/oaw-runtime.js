@@ -1,13 +1,15 @@
 /**
- * oaw-runtime.js: Open Agentic Web MVP Profile 0.3 browser runtime.
+ * oaw-runtime.js: Domain-agnostic Open Agentic Web MVP Profile 0.3 browser runtime.
  *
  * Implements:
- * - Tenet 1: Neuro SAN HOCON-JSON manifest, network & links.json loading + strict validation
- * - Tenet 2: In-browser multi-agent execution, local site actions (JSON Schema + HITL confirm),
- *            cross-origin peer composition with consent gate, and CORS JSON-RPC 2.0 MCP calls
- * - Tenet 3: Pluggable inference (Zero-Key Deterministic Engine + BYOK OpenAI-compatible router)
+ * - Tenet 1: Neuro SAN HOCON-JSON manifest, network, and links.json loading + strict validation
+ * - Tenet 2: True multi-agent graph execution with recursive subagents, local site actions
+ *            (JSON Schema + runtime-owned HITL confirm), cross-origin peer composition with
+ *            origin consent gates, and dynamic CORS JSON-RPC 2.0 MCP discovery & invocation
+ * - Tenet 3: Pluggable inference (real OpenAI-compatible BYOK tool-calling loop for Mozilla
+ *            Otari / OpenAI / OpenRouter / Ollama + host-registered zero-key local executors)
  * - Security: deny-by-default sly_data boundary firewall, BYOK key isolation, cycle detection,
- *             execution budgets, origin policy enforcement, and Section 6 conformance self-tests.
+ *             execution budgets, origin policy enforcement, and Section 6 conformance tests.
  */
 
 import {
@@ -19,7 +21,20 @@ import {
 } from "./oaw-validator.js";
 import { SlyDataFirewall } from "./sly-firewall.js";
 
-const BYOK_STORAGE_KEY = "oaw_clearbill_byok_profile_v1";
+const DEFAULT_BYOK_STORAGE_KEY = "oaw_runtime_byok_profile_v1";
+
+function safeToolId(rawName) {
+  return String(rawName || "tool").replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 64);
+}
+
+function safeJsonParse(raw, fallback = {}) {
+  if (raw && typeof raw === "object") return raw;
+  try {
+    return JSON.parse(String(raw || "{}"));
+  } catch {
+    return fallback;
+  }
+}
 
 export class OpenAgenticRuntime {
   constructor(options = {}) {
@@ -27,6 +42,7 @@ export class OpenAgenticRuntime {
     this.linksUrl = options.linksUrl || "./links.json";
     this.origin = options.origin || (typeof window !== "undefined" ? window.location.origin : "https://localhost");
     this.fetchImpl = options.fetchImpl || ((...args) => fetch(...args));
+    this.byokStorageKey = options.byokStorageKey || DEFAULT_BYOK_STORAGE_KEY;
 
     // Callbacks provided by the host UI
     this.onTrace = options.onTrace || (() => {});
@@ -36,9 +52,9 @@ export class OpenAgenticRuntime {
     // Execution budgets (Spec Section 3.1)
     this.limits = {
       maxDepth: options.maxDepth ?? 4,
-      maxInvocations: options.maxInvocations ?? 16,
-      maxRemoteCalls: options.maxRemoteCalls ?? 8,
-      maxElapsedMs: options.maxElapsedMs ?? 30000
+      maxInvocations: options.maxInvocations ?? 24,
+      maxRemoteCalls: options.maxRemoteCalls ?? 12,
+      maxElapsedMs: options.maxElapsedMs ?? 45000
     };
 
     this.manifest = null;
@@ -46,6 +62,8 @@ export class OpenAgenticRuntime {
     this.networkName = null;
     this.links = { version: 1, networks: {} };
     this.actions = new Map();
+    this.localExecutors = new Map();
+    this.mcpToolCache = new Map();
     this.firewall = options.firewall || new SlyDataFirewall();
     this.approvedOrigins = new Set([this.origin]);
     this.consentLog = [];
@@ -59,12 +77,12 @@ export class OpenAgenticRuntime {
       mode: "local", // "local" | "byok"
       providerName: "Zero-Key Local Engine",
       baseUrl: "https://api.otari.ai/api/v1",
-      model: "gpt-4o-mini",
+      model: "alibaba/qwen3.8-flash",
       apiKey: ""
     };
     if (typeof localStorage === "undefined") return defaults;
     try {
-      const raw = localStorage.getItem(BYOK_STORAGE_KEY);
+      const raw = localStorage.getItem(this.byokStorageKey);
       if (!raw) return defaults;
       const parsed = JSON.parse(raw);
       return { ...defaults, ...parsed };
@@ -82,7 +100,7 @@ export class OpenAgenticRuntime {
     };
     if (persist && typeof localStorage !== "undefined") {
       try {
-        localStorage.setItem(BYOK_STORAGE_KEY, JSON.stringify(this.byok));
+        localStorage.setItem(this.byokStorageKey, JSON.stringify(this.byok));
       } catch {
         // Ignore storage quota errors
       }
@@ -94,12 +112,29 @@ export class OpenAgenticRuntime {
       mode: "local",
       providerName: "Zero-Key Local Engine",
       baseUrl: "https://api.otari.ai/api/v1",
-      model: "gpt-4o-mini",
+      model: "alibaba/qwen3.8-flash",
       apiKey: ""
     };
     if (typeof localStorage !== "undefined") {
-      localStorage.removeItem(BYOK_STORAGE_KEY);
+      localStorage.removeItem(this.byokStorageKey);
     }
+  }
+
+  isBYOKEnabled() {
+    if (this.byok.mode !== "byok") return false;
+    const isLocalRouter = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?/i.test(this.byok.baseUrl || "");
+    return Boolean(this.byok.apiKey || isLocalRouter);
+  }
+
+  /**
+   * Register a deterministic zero-key executor for a named agent in the host network.
+   * Keeps domain-specific zero-key logic cleanly outside oaw-core.
+   */
+  registerLocalExecutor(agentName, handler) {
+    if (!agentName || typeof handler !== "function") {
+      throw new Error("Local agent executor requires an agentName and handler function.");
+    }
+    this.localExecutors.set(agentName, handler);
   }
 
   registerAction(definition) {
@@ -169,14 +204,14 @@ export class OpenAgenticRuntime {
   /**
    * Check origin against manifest peer_policy and allowed_peers (fail-closed).
    */
-  checkOriginPolicy(targetOrigin) {
+  checkOriginPolicy(targetOrigin, { bypassClosedPolicy = false } = {}) {
     if (targetOrigin === this.origin) return { allowed: true, reason: "same-origin" };
     const policy = this.manifest?.peer_policy || { mode: "open", deny_origins: [] };
     const denied = Array.isArray(policy.deny_origins) ? policy.deny_origins : [];
     if (denied.includes(targetOrigin)) {
       return { allowed: false, reason: `Origin '${targetOrigin}' is explicitly denied by peer_policy.deny_origins.` };
     }
-    if (policy.mode === "closed") {
+    if (!bypassClosedPolicy && policy.mode === "closed") {
       const allowedPeers = Array.isArray(this.manifest?.allowed_peers) ? this.manifest.allowed_peers : [];
       if (!allowedPeers.includes(targetOrigin)) {
         return {
@@ -185,14 +220,21 @@ export class OpenAgenticRuntime {
         };
       }
     }
-    return { allowed: true, reason: "policy-permitted" };
+    return { allowed: true, reason: bypassClosedPolicy ? "explicit-inspector-override" : "policy-permitted" };
   }
 
   /**
    * Request interactive user consent before contacting any third-party origin (Spec Section 3.2 & 5).
    */
-  async ensureOriginConsent({ targetOrigin, purpose, preview, destinationNetwork, forceAsk = false }) {
-    const policyCheck = this.checkOriginPolicy(targetOrigin);
+  async ensureOriginConsent({
+    targetOrigin,
+    purpose,
+    preview,
+    destinationNetwork,
+    forceAsk = false,
+    bypassClosedPolicy = false
+  }) {
+    const policyCheck = this.checkOriginPolicy(targetOrigin, { bypassClosedPolicy });
     if (!policyCheck.allowed) {
       this.consentLog.push({
         timestamp: new Date().toISOString(),
@@ -235,7 +277,7 @@ export class OpenAgenticRuntime {
   /**
    * Fetch a cross-origin public artifact with no credentials and redirect-origin verification.
    */
-  async safeCrossOriginFetch(url, options = {}) {
+  async safeCrossOriginFetch(url, options = {}, { bypassClosedPolicy = false } = {}) {
     const reqOrigin = new URL(url).origin;
     const res = await this.fetchImpl(url, {
       ...options,
@@ -246,7 +288,7 @@ export class OpenAgenticRuntime {
     if (res.url) {
       const finalOrigin = new URL(res.url).origin;
       if (finalOrigin !== reqOrigin) {
-        const redirectPolicy = this.checkOriginPolicy(finalOrigin);
+        const redirectPolicy = this.checkOriginPolicy(finalOrigin, { bypassClosedPolicy });
         if (!redirectPolicy.allowed) {
           throw new Error(`Redirect to unauthorized origin '${finalOrigin}' blocked.`);
         }
@@ -259,7 +301,16 @@ export class OpenAgenticRuntime {
   /**
    * Execute a registered local site action with schema validation and runtime-owned HITL confirmation.
    */
-  async invokeSiteAction(actionName, rawArgs = {}, ctx) {
+  async invokeSiteAction(actionName, rawArgs = {}, ctx = null) {
+    const traceCtx = ctx || {
+      startedAt: Date.now(),
+      depth: 0,
+      invocations: 0,
+      remoteCalls: 0,
+      callStack: [`${this.origin}:${this.networkName || "local"}`],
+      trace: []
+    };
+
     const cleanName = actionName.startsWith("website_") ? actionName.slice("website_".length) : actionName;
     const action = this.actions.get(cleanName);
     if (!action) {
@@ -282,7 +333,7 @@ export class OpenAgenticRuntime {
         requestId
       });
       if (!confirmed) {
-        this._emitTrace(ctx, {
+        this._emitTrace(traceCtx, {
           agent: `website_${cleanName}`,
           kind: "action",
           origin: this.origin,
@@ -293,7 +344,7 @@ export class OpenAgenticRuntime {
       }
     }
 
-    this._emitTrace(ctx, {
+    this._emitTrace(traceCtx, {
       agent: `website_${cleanName}`,
       kind: "action",
       origin: this.origin,
@@ -303,7 +354,7 @@ export class OpenAgenticRuntime {
 
     try {
       const result = await action.execute(rawArgs);
-      this._emitTrace(ctx, {
+      this._emitTrace(traceCtx, {
         agent: `website_${cleanName}`,
         kind: "action",
         origin: this.origin,
@@ -315,7 +366,7 @@ export class OpenAgenticRuntime {
       // Spec 3.1: Timeouts/disconnects after a write begins MUST report unknown outcome
       const isWrite = action.effect === "write" || action.effect === "irreversible";
       const status = isWrite ? "unknown" : "failed";
-      this._emitTrace(ctx, {
+      this._emitTrace(traceCtx, {
         agent: `website_${cleanName}`,
         kind: "action",
         origin: this.origin,
@@ -327,10 +378,15 @@ export class OpenAgenticRuntime {
   }
 
   /**
-   * Resolve, consent-check, fetch, validate, and run a peer agentic network locally in the browser
-   * (Spec Section 3.2).
+   * Resolve, consent-check, fetch, validate, and run ANY peer agentic network locally in the browser
+   * (Spec Section 3.2). Works for arbitrary OAW MVP 0.3 peers without domain hardcoding.
    */
-  async invokePeerNetwork(peerRef, requestPayload, ctx, { allowSlyKeys = [] } = {}) {
+  async invokePeerNetwork(
+    peerRef,
+    requestPayload,
+    ctx,
+    { allowSlyKeys = [], bypassClosedPolicy = false } = {}
+  ) {
     this._checkBudget(ctx, { isRemote: true });
 
     // Resolve symbolic link via links.json if not a full URL
@@ -343,25 +399,26 @@ export class OpenAgenticRuntime {
       resolvedUrl = localMap[peerRef];
     }
 
-    const parsed = parsePeerNetworkUrl(resolvedUrl, typeof window !== "undefined" ? window.location.href : "https://localhost/");
+    const baseHref = typeof window !== "undefined" ? window.location.href : "https://localhost/";
+    const parsed = parsePeerNetworkUrl(resolvedUrl, baseHref);
     const peerKey = `${parsed.origin}:${parsed.networkName}`;
 
-    // Spec 3.1: True cycle detection (active call stack), not blocking legitimate repeated calls
+    // Spec 3.1: True cycle detection (active call stack)
     if (ctx.callStack.includes(peerKey)) {
       throw new Error(`Composition cycle detected: ${[...ctx.callStack, peerKey].join(" -> ")}`);
     }
 
-    // Scrub outbound text and filter sly_data (deny-by-default!)
-    const { sanitized: safeRequest, redactedFields } = this.firewall.scrubText(
-      typeof requestPayload === "string" ? requestPayload : JSON.stringify(requestPayload)
-    );
+    // Scrub outbound text and filter sly_data (deny-by-default)
+    const rawReqStr = typeof requestPayload === "string" ? requestPayload : JSON.stringify(requestPayload);
+    const { sanitized: safeRequest, redactedFields } = this.firewall.scrubText(rawReqStr);
     const slyBoundary = this.firewall.filterForDestination(peerKey, allowSlyKeys);
 
     await this.ensureOriginConsent({
       targetOrigin: parsed.origin,
-      purpose: `Load & run peer network '${parsed.networkName}' locally in your browser (read-only tariff & rights lookup).`,
+      purpose: `Load and run peer network '${parsed.networkName}' locally in your browser.`,
       preview: safeRequest,
-      destinationNetwork: peerKey
+      destinationNetwork: peerKey,
+      bypassClosedPolicy
     });
 
     this._emitTrace(ctx, {
@@ -369,11 +426,15 @@ export class OpenAgenticRuntime {
       kind: "peer",
       origin: parsed.origin,
       status: "loading",
-      detail: `Fetching ${parsed.manifestUrl} (sly_data forwarded: [${slyBoundary.forwardedKeys?.join(",") || Object.keys(slyBoundary.forwarded).join(",") || "none"}], blocked: ${slyBoundary.blocked.length})`
+      detail: `Fetching ${parsed.manifestUrl} (sly_data forwarded: [${Object.keys(slyBoundary.forwarded).join(",") || "none"}], blocked: ${slyBoundary.blocked.length})`
     });
 
-    // 1. Fetch peer agent-manifest.json (NEVER send BYOK key!)
-    const mRes = await this.safeCrossOriginFetch(parsed.manifestUrl, { headers: { Accept: "application/json" } });
+    // 1. Fetch peer agent-manifest.json (NEVER send BYOK key or caller credentials)
+    const mRes = await this.safeCrossOriginFetch(
+      parsed.manifestUrl,
+      { headers: { Accept: "application/json" } },
+      { bypassClosedPolicy }
+    );
     if (!mRes.ok) throw new Error(`Peer manifest fetch failed (${mRes.status}) at ${parsed.manifestUrl}`);
     const peerManifest = await mRes.json();
     const mValid = validateManifest(peerManifest);
@@ -389,7 +450,11 @@ export class OpenAgenticRuntime {
 
     // 3. Fetch peer resolved network definition
     const peerNetUrl = new URL(targetEntry.hocon, parsed.siteBase).href;
-    const nRes = await this.safeCrossOriginFetch(peerNetUrl, { headers: { Accept: "application/json" } });
+    const nRes = await this.safeCrossOriginFetch(
+      peerNetUrl,
+      { headers: { Accept: "application/json" } },
+      { bypassClosedPolicy }
+    );
     if (!nRes.ok) throw new Error(`Peer network fetch failed (${nRes.status}) at ${peerNetUrl}`);
     const peerNetwork = await nRes.json();
     const nValid = validateNetwork(peerNetwork, targetEntry.front_man);
@@ -405,21 +470,22 @@ export class OpenAgenticRuntime {
       detail: `Instantiated peer '${parsed.networkName}' locally in caller runtime (caller router preserved).`
     });
 
-    // 4. Execute peer network locally in caller browser runtime (with isolated context + peer MCP tools)
+    // 4. Execute peer network dynamically in caller browser runtime
     const childCtx = {
       ...ctx,
       depth: ctx.depth + 1,
       callStack: [...ctx.callStack, peerKey]
     };
 
-    const peerResult = await this._executePeerGraphLocally({
-      peerManifest,
-      peerNetwork,
-      peerBase: parsed.siteBase,
-      peerOrigin: parsed.origin,
+    const peerResult = await this._executeNetworkGraph({
+      network: peerNetwork,
+      networkName: parsed.networkName,
       frontMan: targetEntry.front_man,
-      sanitizedRequest: safeRequest,
+      networkOrigin: parsed.origin,
+      userInput: safeRequest,
       forwardedSlyData: slyBoundary.forwarded,
+      allowLocalSiteActions: false, // Spec 3.2: Peer agents NEVER get direct access to caller site actions
+      bypassClosedPolicy,
       ctx: childCtx
     });
 
@@ -428,7 +494,7 @@ export class OpenAgenticRuntime {
       kind: "peer",
       origin: parsed.origin,
       status: "succeeded",
-      detail: `Returned grounded peer output (${peerResult.mcpCalls || 0} MCP calls; redacted outbound fields: ${redactedFields.length})`
+      detail: `Completed peer '${parsed.networkName}' (${peerResult.mcpResults.length} MCP call(s); redacted outbound fields: ${redactedFields.length})`
     });
 
     return {
@@ -436,16 +502,19 @@ export class OpenAgenticRuntime {
       networkName: parsed.networkName,
       frontMan: targetEntry.front_man,
       manifest: peerManifest,
+      network: peerNetwork,
       slyBoundary,
       redactedFields,
-      ...peerResult
+      summary: peerResult.text,
+      mcpResults: peerResult.mcpResults,
+      toolOutputs: peerResult.toolOutputs
     };
   }
 
   /**
    * Call a CORS-enabled JSON-RPC 2.0 MCP endpoint with consent and tool allowlist enforcement.
    */
-  async callMcpTool({ mcpUrl, toolName, args = {}, allowedTools = null }, ctx) {
+  async callMcpTool({ mcpUrl, toolName, args = {}, allowedTools = null, bypassClosedPolicy = false }, ctx) {
     this._checkBudget(ctx, { isRemote: true });
     if (Array.isArray(allowedTools) && allowedTools.length > 0 && !allowedTools.includes(toolName)) {
       throw new Error(`MCP tool '${toolName}' is not in the network's declared allowlist.`);
@@ -456,7 +525,8 @@ export class OpenAgenticRuntime {
       targetOrigin: mcpOrigin,
       purpose: `Invoke read-only MCP tool '${toolName}' at ${mcpUrl}`,
       preview: JSON.stringify(args),
-      destinationNetwork: `mcp:${mcpOrigin}`
+      destinationNetwork: `mcp:${mcpOrigin}`,
+      bypassClosedPolicy
     });
 
     this._emitTrace(ctx, {
@@ -467,16 +537,20 @@ export class OpenAgenticRuntime {
       detail: `JSON-RPC tools/call -> ${mcpUrl}`
     });
 
-    const res = await this.safeCrossOriginFetch(mcpUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify({
-        jsonrpc: "2.0",
-        id: `oaw_${Date.now()}`,
-        method: "tools/call",
-        params: { name: toolName, arguments: args }
-      })
-    });
+    const res = await this.safeCrossOriginFetch(
+      mcpUrl,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: `oaw_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          method: "tools/call",
+          params: { name: toolName, arguments: args }
+        })
+      },
+      { bypassClosedPolicy }
+    );
 
     if (!res.ok) {
       throw new Error(`MCP endpoint returned HTTP ${res.status}`);
@@ -497,101 +571,42 @@ export class OpenAgenticRuntime {
     return rpc.result;
   }
 
-  async discoverMcpTools(mcpUrl, ctx) {
+  async discoverMcpTools(mcpUrl, ctx, { bypassClosedPolicy = false } = {}) {
+    if (this.mcpToolCache.has(mcpUrl)) {
+      return this.mcpToolCache.get(mcpUrl);
+    }
     this._checkBudget(ctx, { isRemote: true });
     const mcpOrigin = new URL(mcpUrl).origin;
     await this.ensureOriginConsent({
       targetOrigin: mcpOrigin,
       purpose: `Discover available MCP tools via tools/list at ${mcpUrl}`,
       preview: "tools/list",
-      destinationNetwork: `mcp:${mcpOrigin}`
+      destinationNetwork: `mcp:${mcpOrigin}`,
+      bypassClosedPolicy
     });
-    const res = await this.safeCrossOriginFetch(mcpUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify({ jsonrpc: "2.0", id: `list_${Date.now()}`, method: "tools/list", params: {} })
-    });
+    const res = await this.safeCrossOriginFetch(
+      mcpUrl,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: `list_${Date.now()}`, method: "tools/list", params: {} })
+      },
+      { bypassClosedPolicy }
+    );
     if (!res.ok) throw new Error(`MCP tools/list failed (${res.status})`);
     const rpc = await res.json();
-    return rpc.result?.tools || [];
-  }
-
-  async _executePeerGraphLocally({ peerNetwork, peerOrigin, frontMan, sanitizedRequest, forwardedSlyData, ctx }) {
-    // Extract MCP descriptors declared inside the peer's Neuro SAN tools[] graph
-    const mcpRefs = [];
-    for (const agent of peerNetwork.tools) {
-      if (!Array.isArray(agent.tools)) continue;
-      for (const ref of agent.tools) {
-        if (ref && typeof ref === "object" && ref.url) {
-          mcpRefs.push({ agentName: agent.name, url: ref.url, allowedTools: ref.tools || null });
-        }
-      }
-    }
-
-    // Parse CPT codes mentioned in the sanitized request
-    const cptMatches = Array.from(new Set((sanitizedRequest.match(/\b\d{5}\b/g) || [])));
-    const results = { benchmarks: {}, bundlingRules: [], rights: null, mcpCalls: 0, rawText: "" };
-
-    const tariffMcp = mcpRefs.find((m) => !m.allowedTools || m.allowedTools.includes("lookup_cpt_rate")) || mcpRefs[0];
-    if (tariffMcp && cptMatches.length > 0) {
-      // Discover tools first to demonstrate full MCP flow
-      await this.discoverMcpTools(tariffMcp.url, ctx);
-      const rateRes = await this.callMcpTool(
-        {
-          mcpUrl: tariffMcp.url,
-          toolName: "lookup_cpt_rate",
-          args: { codes: cptMatches, locale: forwardedSlyData.locale || "en-US" },
-          allowedTools: tariffMcp.allowedTools
-        },
-        ctx
-      );
-      results.mcpCalls++;
-      if (rateRes?.structuredContent) {
-        results.benchmarks = rateRes.structuredContent.benchmarks || {};
-      }
-
-      const bundleRes = await this.callMcpTool(
-        {
-          mcpUrl: tariffMcp.url,
-          toolName: "check_bundling_rules",
-          args: { codes: cptMatches },
-          allowedTools: tariffMcp.allowedTools
-        },
-        ctx
-      );
-      results.mcpCalls++;
-      if (bundleRes?.structuredContent) {
-        results.bundlingRules = bundleRes.structuredContent.conflicts || [];
-      }
-    }
-
-    const rightsMcp = mcpRefs.find((m) => !m.allowedTools || m.allowedTools.includes("get_patient_rights")) || mcpRefs[0];
-    if (rightsMcp) {
-      const rightsRes = await this.callMcpTool(
-        {
-          mcpUrl: rightsMcp.url,
-          toolName: "get_patient_rights",
-          args: { scenario: sanitizedRequest.slice(0, 120) },
-          allowedTools: rightsMcp.allowedTools
-        },
-        ctx
-      );
-      results.mcpCalls++;
-      if (rightsRes?.structuredContent) {
-        results.rights = rightsRes.structuredContent;
-      }
-    }
-
-    const foundCount = Object.keys(results.benchmarks).length;
-    results.rawText = `FairCare Reference Peer (${peerOrigin}, front_man=${frontMan}) benchmarked ${foundCount}/${cptMatches.length} CPT codes, found ${results.bundlingRules.length} NCCI unbundling alerts, and attached ${results.rights?.protections?.length || 0} statutory protections.`;
-    return results;
+    const tools = Array.isArray(rpc.result?.tools) ? rpc.result.tools : [];
+    this.mcpToolCache.set(mcpUrl, tools);
+    return tools;
   }
 
   /**
-   * Main execution entry point for ClearBill Desk's multi-agent Neuro SAN network.
-   * Supports both Zero-Key Deterministic Execution and Full Multi-Turn BYOK Tool-Calling.
+   * Main execution entry point for the host site's multi-agent Neuro SAN network.
+   * - In BYOK mode: executes a real multi-turn OpenAI-compatible tool-calling loop over
+   *   the Neuro SAN graph (subagents, site actions, peer networks, and MCP tools).
+   * - In Zero-Key mode: invokes host-registered deterministic executors or generic graph traversal.
    */
-  async run(userQuery, { customAuditHook = null } = {}) {
+  async run(userQuery, options = {}) {
     if (!this.network) await this.init();
 
     const ctx = {
@@ -600,147 +615,36 @@ export class OpenAgenticRuntime {
       invocations: 0,
       remoteCalls: 0,
       callStack: [`${this.origin}:${this.networkName}`],
-      trace: []
+      trace: [],
+      mcpResults: [],
+      toolOutputs: []
     };
 
-    const { sanitized: safeQuery, redactedFields } = this.firewall.scrubText(userQuery);
+    const { sanitized: safeQuery, redactedFields } = this.firewall.scrubText(String(userQuery || ""));
+    const frontMan = this.manifest.networks[0].front_man;
 
     this._emitTrace(ctx, {
-      agent: this.manifest.networks[0].front_man,
+      agent: frontMan,
       kind: "agent",
       origin: this.origin,
       status: "started",
-      detail: `Mode=${this.byok.mode === "byok" && this.byok.apiKey ? `BYOK (${this.byok.model})` : "Zero-Key Deterministic"} | Redacted PII fields: ${redactedFields.length}`
+      detail: `Mode=${this.isBYOKEnabled() ? `BYOK tool-calling (${this.byok.model})` : "Zero-key local"} | Redacted PII fields: ${redactedFields.length}`
     });
 
-    // Step 1: Grounded read of local bill workspace via registered site action
-    const workspaceReceipt = await this.invokeSiteAction("get_bill_workspace", {}, ctx);
-    if (!workspaceReceipt.ok) {
-      throw new Error(workspaceReceipt.reason || "Failed to read bill workspace.");
-    }
-    const workspace = workspaceReceipt.result;
-
-    // Step 2: Internal specialist agent `bill_auditor` checks duplicates, math, and CPT codes
-    this._checkBudget(ctx);
-    this._emitTrace(ctx, {
-      agent: "bill_auditor",
-      kind: "agent",
-      origin: this.origin,
-      status: "running",
-      detail: `Scanning ${workspace.items.length} line items for duplicates, math errors & CPT codes.`
-    });
-
-    const localFindings = this._analyzeBillLocally(workspace.items);
-    this._emitTrace(ctx, {
-      agent: "bill_auditor",
-      kind: "agent",
-      origin: this.origin,
-      status: "succeeded",
-      detail: `Found ${localFindings.duplicates.length} duplicates, ${localFindings.mathErrors.length} math mismatches across ${localFindings.uniqueCpts.length} CPT codes.`
-    });
-
-    // Step 3: Cross-Origin Peer Agent Network (`faircare_tariff`) for public reference rates & NCCI bundling rules
-    let peerOutcome = null;
-    let peerError = null;
-    const frontDef = this.network.tools.find((t) => t.name === this.manifest.networks[0].front_man);
-    const peerRef = (frontDef?.tools || []).find((t) => typeof t === "string" && (/^https?:\/\//.test(t) || t === "faircare_tariff"));
-
-    if (peerRef && localFindings.uniqueCpts.length > 0) {
-      try {
-        const allowList = this.network.sly_data_policy?.destination_allow?.faircare_tariff || ["locale", "currency"];
-        const peerPrompt = `Benchmark CPT codes [${localFindings.uniqueCpts.join(", ")}] for ${workspace.facilityType || "hospital"} bill and check NCCI unbundling and No Surprises Act protections.`;
-        peerOutcome = await this.invokePeerNetwork(peerRef, peerPrompt, ctx, { allowSlyKeys: allowList });
-      } catch (err) {
-        peerError = err.message;
-        this._emitTrace(ctx, {
-          agent: "faircare_tariff",
-          kind: "peer",
-          origin: "external",
-          status: "skipped",
-          detail: err.message
-        });
-      }
-    }
-
-    // Step 4: Merge findings + write grounded flags back into the page via site action
-    const mergedAudit = this._mergeFindings(workspace.items, localFindings, peerOutcome);
-    await this.invokeSiteAction(
-      "flag_billing_issues",
-      {
-        findings: mergedAudit.lineFindings,
-        totalBilled: mergedAudit.totalBilled,
-        totalBenchmark: mergedAudit.totalBenchmark,
-        potentialSavings: mergedAudit.potentialSavings
-      },
+    const outcome = await this._executeNetworkGraph({
+      network: this.network,
+      networkName: this.networkName,
+      frontMan,
+      networkOrigin: this.origin,
+      userInput: safeQuery,
+      forwardedSlyData: {},
+      allowLocalSiteActions: true,
+      bypassClosedPolicy: Boolean(options.bypassClosedPolicy),
       ctx
-    );
-
-    // Step 5: Internal specialist agent `dispute_drafter` generates itemized dispute letter
-    // (Uses BYOK LLM when configured & key present; otherwise deterministic grounded engine)
-    this._checkBudget(ctx);
-    let aiNarrative = null;
-    let letterDraft = null;
-
-    if (this.byok.mode === "byok" && this.byok.apiKey) {
-      this._emitTrace(ctx, {
-        agent: "dispute_drafter",
-        kind: "llm",
-        origin: new URL(this.byok.baseUrl).origin,
-        status: "running",
-        detail: `Calling visitor BYOK router (${this.byok.model}) with scrubbed context only (zero PHI).`
-      });
-      const llmOut = await this._runBYOKSynthesis({
-        safeQuery,
-        workspace,
-        mergedAudit,
-        peerOutcome,
-        peerError
-      });
-      aiNarrative = llmOut.summary;
-      letterDraft = llmOut.disputeLetter;
-      this._emitTrace(ctx, {
-        agent: "dispute_drafter",
-        kind: "llm",
-        origin: new URL(this.byok.baseUrl).origin,
-        status: "succeeded",
-        detail: "Generated personalized audit summary & formal dispute letter via BYOK."
-      });
-    } else {
-      this._emitTrace(ctx, {
-        agent: "dispute_drafter",
-        kind: "agent",
-        origin: this.origin,
-        status: "running",
-        detail: "Composing grounded itemized dispute & No Surprises Act letter (Zero-Key Engine)."
-      });
-      const detOut = this._composeDeterministicDispute({ safeQuery, workspace, mergedAudit, peerOutcome, peerError });
-      aiNarrative = detOut.summary;
-      letterDraft = detOut.disputeLetter;
-      this._emitTrace(ctx, {
-        agent: "dispute_drafter",
-        kind: "agent",
-        origin: this.origin,
-        status: "succeeded",
-        detail: `Drafted ${letterDraft.split("\n").length}-line itemized dispute letter with local sly_data placeholders.`
-      });
-    }
-
-    await this.invokeSiteAction(
-      "update_dispute_draft",
-      {
-        letterText: letterDraft,
-        summary: aiNarrative,
-        potentialSavings: mergedAudit.potentialSavings
-      },
-      ctx
-    );
-
-    if (typeof customAuditHook === "function") {
-      customAuditHook({ mergedAudit, peerOutcome, ctx });
-    }
+    });
 
     this._emitTrace(ctx, {
-      agent: this.manifest.networks[0].front_man,
+      agent: frontMan,
       kind: "agent",
       origin: this.origin,
       status: "succeeded",
@@ -748,229 +652,613 @@ export class OpenAgenticRuntime {
     });
 
     return {
-      summary: aiNarrative,
-      letterDraft,
-      audit: mergedAudit,
-      peerOutcome,
-      peerError,
+      text: outcome.text,
+      data: outcome.data,
+      mcpResults: ctx.mcpResults,
+      toolOutputs: ctx.toolOutputs,
       trace: ctx.trace,
       redactedFields,
       elapsedMs: Date.now() - ctx.startedAt
     };
   }
 
-  _analyzeBillLocally(items = []) {
-    const seenKeys = new Map();
-    const duplicates = [];
-    const mathErrors = [];
-    const uniqueCpts = new Set();
+  /**
+   * Inspect any CORS-enabled OAW MVP 0.3 manifest URL, validate its network, and optionally
+   * list its public MCP tools without running any mutations.
+   */
+  async inspectPeerManifest(manifestUrl, { discoverMcp = false } = {}) {
+    const res = await this.fetchImpl(manifestUrl, { mode: "cors", credentials: "omit" });
+    if (!res.ok) throw new Error(`HTTP ${res.status} fetching ${manifestUrl}`);
+    const manifest = await res.json();
+    const manifestValidation = validateManifest(manifest);
 
-    items.forEach((item, idx) => {
-      const code = String(item.cpt || "").trim();
-      if (/^\d{5}$/.test(code)) uniqueCpts.add(code);
+    let networkValidation = null;
+    let networkJson = null;
+    let mcpEndpoints = [];
 
-      const qty = Number(item.qty || 1);
-      const unit = Number(item.unitPrice || item.billed || 0);
-      const billed = Number(item.billed || 0);
-      if (qty > 1 && Math.abs(qty * unit - billed) > 0.5) {
-        mathErrors.push({ index: idx, code, expected: qty * unit, billed });
+    if (manifestValidation.valid && manifest.networks?.[0]?.hocon) {
+      const baseHref = typeof window !== "undefined" ? window.location.href : "https://localhost/";
+      const base = new URL(manifestUrl, baseHref);
+      const netUrl = new URL(manifest.networks[0].hocon, base).href;
+      const nRes = await this.fetchImpl(netUrl, { mode: "cors", credentials: "omit" });
+      if (nRes.ok) {
+        networkJson = await nRes.json();
+        const nCheck = validateNetwork(networkJson, manifest.networks[0].front_man);
+        networkValidation = {
+          networkUrl: netUrl,
+          valid: nCheck.valid,
+          frontAgent: nCheck.frontAgent,
+          agentCount: networkJson.tools.filter((t) => Boolean(t.instructions)).length,
+          toolCount: networkJson.tools.length,
+          errors: nCheck.errors,
+          warnings: nCheck.warnings
+        };
+
+        // Collect MCP server URLs declared in the peer network
+        const seenMcp = new Set();
+        for (const entry of networkJson.tools || []) {
+          for (const ref of entry.tools || []) {
+            if (ref && typeof ref === "object" && ref.url && !seenMcp.has(ref.url)) {
+              seenMcp.add(ref.url);
+              mcpEndpoints.push({ url: ref.url, allowlist: ref.tools || null, discoveredTools: null });
+            }
+          }
+        }
+        if (manifest.agent_mcp?.available && manifest.agent_mcp?.endpoint && !seenMcp.has(manifest.agent_mcp.endpoint)) {
+          mcpEndpoints.push({ url: manifest.agent_mcp.endpoint, allowlist: manifest.agent_mcp.tools || null, discoveredTools: null });
+        }
+
+        if (discoverMcp) {
+          for (const ep of mcpEndpoints) {
+            try {
+              const listRes = await this.fetchImpl(ep.url, {
+                method: "POST",
+                mode: "cors",
+                credentials: "omit",
+                headers: { "Content-Type": "application/json", Accept: "application/json" },
+                body: JSON.stringify({ jsonrpc: "2.0", id: `inspect_${Date.now()}`, method: "tools/list", params: {} })
+              });
+              if (listRes.ok) {
+                const rpc = await listRes.json();
+                ep.discoveredTools = rpc.result?.tools || [];
+              }
+            } catch (err) {
+              ep.error = err.message;
+            }
+          }
+        }
       }
+    }
 
-      const dupKey = `${code}|${item.serviceDate || ""}|${billed.toFixed(2)}`;
-      if (code && seenKeys.has(dupKey)) {
-        duplicates.push({ index: idx, duplicateOf: seenKeys.get(dupKey), code, billed });
-      } else if (code) {
-        seenKeys.set(dupKey, idx);
-      }
-    });
-
-    return { duplicates, mathErrors, uniqueCpts: Array.from(uniqueCpts) };
-  }
-
-  _mergeFindings(items, localFindings, peerOutcome) {
-    const benchmarks = peerOutcome?.benchmarks || {};
-    const bundlingConflicts = peerOutcome?.bundlingRules || [];
-    const dupSet = new Set(localFindings.duplicates.map((d) => d.index));
-    const mathMap = new Map(localFindings.mathErrors.map((m) => [m.index, m]));
-
-    let totalBilled = 0;
-    let totalBenchmark = 0;
-    let potentialSavings = 0;
-
-    const lineFindings = items.map((item, idx) => {
-      const code = String(item.cpt || "").trim();
-      const billed = Number(item.billed || 0);
-      const qty = Number(item.qty || 1);
-      totalBilled += billed;
-
-      const flags = [];
-      let fairEstimate = billed;
-      let refRate = null;
-      let markupRatio = null;
-
-      if (benchmarks[code]) {
-        refRate = benchmarks[code].fairRate * qty;
-        markupRatio = refRate > 0 ? Number((billed / refRate).toFixed(2)) : null;
-        fairEstimate = refRate;
-      }
-
-      if (dupSet.has(idx)) {
-        flags.push({ type: "DUPLICATE", severity: "high", message: "Exact duplicate CPT + date + charge detected." });
-        fairEstimate = 0;
-      }
-
-      if (mathMap.has(idx)) {
-        const m = mathMap.get(idx);
-        flags.push({ type: "MATH_ERROR", severity: "high", message: `Qty x unit ($${m.expected.toFixed(2)}) != billed ($${billed.toFixed(2)}).` });
-      }
-
-      const bundleHit = bundlingConflicts.find((c) => c.secondaryCode === code);
-      if (bundleHit) {
-        flags.push({
-          type: "UNBUNDLED",
-          severity: "high",
-          message: `NCCI bundling alert: ${code} is typically included in ${bundleHit.primaryCode} (${bundleHit.reason}).`
-        });
-        fairEstimate = 0;
-      }
-
-      if (refRate !== null && billed > refRate * 2.0 && !dupSet.has(idx) && !bundleHit) {
-        flags.push({
-          type: "HIGH_MARKUP",
-          severity: markupRatio >= 3.5 ? "high" : "medium",
-          message: `Billed ${markupRatio}x above FairCare public reference ($${refRate.toFixed(2)}).`
-        });
-      }
-
-      const lineSavings = Math.max(0, billed - fairEstimate);
-      totalBenchmark += fairEstimate;
-      potentialSavings += lineSavings;
-
-      return {
-        index: idx,
-        cpt: code,
-        description: item.description,
-        billed,
-        referenceRate: refRate,
-        fairEstimate,
-        markupRatio,
-        lineSavings,
-        flags
-      };
-    });
+    const primaryName = manifest.networks?.[0]?.name || "";
+    const baseHref = typeof window !== "undefined" ? window.location.href : "https://localhost/";
+    const resolvedManifest = new URL(manifestUrl, baseHref);
+    const parentDir = resolvedManifest.pathname.replace(/\/[^/]*$/, "/");
+    const peerNetworkUrl = primaryName ? `${resolvedManifest.origin}${parentDir}${primaryName}` : null;
 
     return {
-      totalBilled: Number(totalBilled.toFixed(2)),
-      totalBenchmark: Number(totalBenchmark.toFixed(2)),
-      potentialSavings: Number(potentialSavings.toFixed(2)),
-      flaggedCount: lineFindings.filter((f) => f.flags.length > 0).length,
-      lineFindings,
-      bundlingConflicts,
-      rights: peerOutcome?.rights || null
+      manifestValidation,
+      networkValidation,
+      manifest,
+      network: networkJson,
+      mcpEndpoints,
+      peerNetworkUrl
     };
   }
 
-  _composeDeterministicDispute({ safeQuery, workspace, mergedAudit, peerOutcome, peerError }) {
-    const flagged = mergedAudit.lineFindings.filter((f) => f.flags.length > 0);
-    const today = new Date().toISOString().slice(0, 10);
+  /**
+   * Execute an arbitrary peer network directly (e.g., from a developer Conformance Lab),
+   * enforcing manifest/network validation, origin consent, and sly_data isolation.
+   */
+  async runArbitraryPeer(peerNetworkUrl, queryText) {
+    if (!this.network) {
+      // Allow standalone use without requiring init()
+      this.manifest = this.manifest || { networks: [], peer_policy: { mode: "open", deny_origins: [] } };
+    }
+    const ctx = {
+      startedAt: Date.now(),
+      depth: 0,
+      invocations: 0,
+      remoteCalls: 0,
+      callStack: [`${this.origin}:${this.networkName || "inspector"}`],
+      trace: [],
+      mcpResults: [],
+      toolOutputs: []
+    };
+    const outcome = await this.invokePeerNetwork(peerNetworkUrl, queryText, ctx, {
+      allowSlyKeys: ["locale", "currency"],
+      bypassClosedPolicy: true
+    });
+    return { ...outcome, trace: ctx.trace, elapsedMs: Date.now() - ctx.startedAt };
+  }
 
-    const summaryParts = [
-      `Audited **${mergedAudit.lineFindings.length} line items** totaling **$${mergedAudit.totalBilled.toLocaleString("en-US", { minimumFractionDigits: 2 })}**.`,
-      flagged.length > 0
-        ? `Flagged **${flagged.length} disputable charges** with estimated savings of **$${mergedAudit.potentialSavings.toLocaleString("en-US", { minimumFractionDigits: 2 })}** (FairCare benchmark: $${mergedAudit.totalBenchmark.toLocaleString("en-US", { minimumFractionDigits: 2 })}).`
-        : "No billing anomalies or excess markups exceeded thresholds.",
-      peerOutcome
-        ? `Benchmarked live against cross-origin peer **FairCare Reference Peer** (${peerOutcome.peerOrigin}) with **zero patient PHI transmitted**.`
-        : `Cross-origin peer lookup skipped (${peerError || "no external call"}); local duplicate & arithmetic audit completed.`
+  // ---------- Internal Generic Neuro SAN Graph Execution ----------
+
+  async _executeNetworkGraph({
+    network,
+    networkName,
+    frontMan,
+    networkOrigin,
+    userInput,
+    forwardedSlyData,
+    allowLocalSiteActions,
+    bypassClosedPolicy,
+    ctx
+  }) {
+    const byName = new Map(network.tools.map((t) => [t.name, t]));
+    const localMcpResults = [];
+    const localToolOutputs = [];
+
+    const runAgentNode = async (agentName, inputArg, nodeCtx) => {
+      this._checkBudget(nodeCtx);
+      const agentDef = byName.get(agentName);
+      if (!agentDef) {
+        throw new Error(`Agent '${agentName}' not found in network '${networkName}'.`);
+      }
+
+      const inputStr = typeof inputArg === "string" ? inputArg : JSON.stringify(inputArg);
+
+      // 1. If BYOK is enabled, execute genuine multi-turn LLM tool-calling over agentDef.tools[]
+      if (this.isBYOKEnabled()) {
+        return this._runAgentWithBYOK({
+          agentDef,
+          network,
+          networkName,
+          networkOrigin,
+          byName,
+          userInput: inputStr,
+          forwardedSlyData,
+          allowLocalSiteActions,
+          bypassClosedPolicy,
+          ctx: nodeCtx,
+          runSubagent: (subName, subArgs) =>
+            runAgentNode(subName, subArgs, {
+              ...nodeCtx,
+              depth: nodeCtx.depth + 1,
+              callStack: [...nodeCtx.callStack, `${networkOrigin}:${networkName}:${subName}`]
+            }),
+          recordMcp: (entry) => {
+            localMcpResults.push(entry);
+            ctx.mcpResults?.push(entry);
+          },
+          recordTool: (entry) => {
+            localToolOutputs.push(entry);
+            ctx.toolOutputs?.push(entry);
+          }
+        });
+      }
+
+      // 2. Zero-key mode: check if the host app registered a deterministic local executor for this agent
+      if (allowLocalSiteActions && this.localExecutors.has(agentName)) {
+        const executor = this.localExecutors.get(agentName);
+        this._emitTrace(nodeCtx, {
+          agent: agentName,
+          kind: "agent",
+          origin: networkOrigin,
+          status: "running",
+          detail: "Running registered zero-key local agent executor."
+        });
+
+        const helperApi = {
+          agentDef,
+          network,
+          networkName,
+          firewall: this.firewall,
+          ctx: nodeCtx,
+          callSubagent: (subName, subInput) =>
+            runAgentNode(subName, subInput, {
+              ...nodeCtx,
+              depth: nodeCtx.depth + 1,
+              callStack: [...nodeCtx.callStack, `${networkOrigin}:${networkName}:${subName}`]
+            }),
+          invokeSiteAction: (actName, actArgs) => this.invokeSiteAction(actName, actArgs, nodeCtx),
+          invokePeerNetwork: (peerRef, payload, opts) =>
+            this.invokePeerNetwork(peerRef, payload, nodeCtx, opts),
+          callMcpTool: (params) => this.callMcpTool(params, nodeCtx),
+          emitTrace: (ev) => this._emitTrace(nodeCtx, ev)
+        };
+
+        const out = await executor(inputArg, helperApi);
+        const text = typeof out === "string" ? out : out?.text || out?.summary || JSON.stringify(out);
+        this._emitTrace(nodeCtx, {
+          agent: agentName,
+          kind: "agent",
+          origin: networkOrigin,
+          status: "succeeded",
+          detail: typeof out?.traceDetail === "string" ? out.traceDetail : `Completed ${agentName}.`
+        });
+        return { text, data: out };
+      }
+
+      // 3. Generic zero-key graph traversal (works for ANY OAW MVP 0.3 peer network without hardcoding!)
+      return this._runGenericZeroKeyNode({
+        agentDef,
+        network,
+        networkName,
+        networkOrigin,
+        byName,
+        userInput: inputStr,
+        forwardedSlyData,
+        bypassClosedPolicy,
+        ctx: nodeCtx,
+        runSubagent: (subName, subInput) =>
+          runAgentNode(subName, subInput, {
+            ...nodeCtx,
+            depth: nodeCtx.depth + 1,
+            callStack: [...nodeCtx.callStack, `${networkOrigin}:${networkName}:${subName}`]
+          }),
+        recordMcp: (entry) => {
+          localMcpResults.push(entry);
+          ctx.mcpResults?.push(entry);
+        },
+        recordTool: (entry) => {
+          localToolOutputs.push(entry);
+          ctx.toolOutputs?.push(entry);
+        }
+      });
+    };
+
+    const finalOut = await runAgentNode(frontMan, userInput, ctx);
+    return {
+      text: finalOut.text,
+      data: finalOut.data,
+      mcpResults: localMcpResults,
+      toolOutputs: localToolOutputs
+    };
+  }
+
+  /**
+   * True multi-turn OpenAI-compatible function-calling loop for a single Neuro SAN agent node.
+   * Compiles the agent's declared tools[] (subagents, local site actions, cross-origin peers,
+   * and dynamically discovered CORS MCP tools) and lets the visitor's BYOK router drive execution.
+   */
+  async _runAgentWithBYOK({
+    agentDef,
+    network,
+    networkName,
+    networkOrigin,
+    byName,
+    userInput,
+    forwardedSlyData,
+    allowLocalSiteActions,
+    bypassClosedPolicy,
+    ctx,
+    runSubagent,
+    recordMcp,
+    recordTool
+  }) {
+    const compiledTools = [];
+    const dispatchMap = new Map();
+
+    for (const ref of agentDef.tools || []) {
+      if (typeof ref === "string") {
+        // Case A: Internal subagent in network.tools[]
+        const target = byName.get(ref);
+        if (target && target.instructions) {
+          const fnName = safeToolId(target.name);
+          compiledTools.push({
+            type: "function",
+            function: {
+              name: fnName,
+              description: target.function?.description || target.instructions.slice(0, 240),
+              parameters: target.function?.parameters || {
+                type: "object",
+                properties: { request: { type: "string", description: "Delegated task for this specialist agent." } },
+                required: ["request"]
+              }
+            }
+          });
+          dispatchMap.set(fnName, async (args) => {
+            const subRes = await runSubagent(target.name, args);
+            recordTool({ kind: "subagent", name: target.name, args, result: subRes.data ?? subRes.text });
+            return subRes.data ?? subRes.text;
+          });
+          continue;
+        }
+
+        // Case B: Local site action via toolbox entry
+        if (allowLocalSiteActions && target && target.toolbox) {
+          const cleanName = target.toolbox.startsWith("website_")
+            ? target.toolbox.slice("website_".length)
+            : target.toolbox;
+          const action = this.actions.get(cleanName);
+          if (action) {
+            const fnName = safeToolId(target.name);
+            compiledTools.push({
+              type: "function",
+              function: {
+                name: fnName,
+                description: `[Site action, effect=${action.effect}] ${action.description}`,
+                parameters: action.inputSchema || { type: "object", properties: {} }
+              }
+            });
+            dispatchMap.set(fnName, async (args) => {
+              const receipt = await this.invokeSiteAction(cleanName, args, ctx);
+              recordTool({ kind: "site_action", name: cleanName, args, result: receipt });
+              return receipt;
+            });
+            continue;
+          }
+        }
+
+        // Case C: Cross-origin peer network (URL or symbolic link in links.json)
+        const isUrl = /^https?:\/\//i.test(ref);
+        const symbolicUrl = this.links?.networks?.[networkName]?.[ref];
+        if (isUrl || symbolicUrl) {
+          const label = network.link_labels?.[ref] || ref;
+          const aliasKey = isUrl ? ref.split("/").filter(Boolean).pop() : ref;
+          const fnName = safeToolId(`peer_${aliasKey}`);
+          compiledTools.push({
+            type: "function",
+            function: {
+              name: fnName,
+              description: `Cross-origin peer agent network '${label}'. Requires visitor consent; patient PII is stripped automatically.`,
+              parameters: {
+                type: "object",
+                properties: {
+                  request: {
+                    type: "string",
+                    description: "Anonymous, PII-free query to send to this cross-origin peer network."
+                  }
+                },
+                required: ["request"]
+              }
+            }
+          });
+          dispatchMap.set(fnName, async (args) => {
+            const allowSlyKeys = network.sly_data_policy?.destination_allow?.[aliasKey] || ["locale", "currency"];
+            const peerOut = await this.invokePeerNetwork(ref, args.request || JSON.stringify(args), ctx, {
+              allowSlyKeys,
+              bypassClosedPolicy
+            });
+            recordTool({ kind: "peer", name: aliasKey, args, result: peerOut });
+            return {
+              peerOrigin: peerOut.peerOrigin,
+              networkName: peerOut.networkName,
+              summary: peerOut.summary,
+              mcpResults: peerOut.mcpResults
+            };
+          });
+        }
+      } else if (ref && typeof ref === "object" && ref.url) {
+        // Case D: CORS MCP Server reference -> discover tools dynamically via tools/list
+        const discovered = await this.discoverMcpTools(ref.url, ctx, { bypassClosedPolicy });
+        const allowedSet = Array.isArray(ref.tools) && ref.tools.length > 0 ? new Set(ref.tools) : null;
+        for (const tool of discovered) {
+          if (allowedSet && !allowedSet.has(tool.name)) continue;
+          const fnName = safeToolId(`mcp_${tool.name}`);
+          compiledTools.push({
+            type: "function",
+            function: {
+              name: fnName,
+              description: tool.description || `MCP tool ${tool.name} at ${ref.url}`,
+              parameters: tool.inputSchema || { type: "object", properties: {} }
+            }
+          });
+          dispatchMap.set(fnName, async (args) => {
+            const mcpRes = await this.callMcpTool(
+              {
+                mcpUrl: ref.url,
+                toolName: tool.name,
+                args,
+                allowedTools: ref.tools || null,
+                bypassClosedPolicy
+              },
+              ctx
+            );
+            recordMcp({ url: ref.url, toolName: tool.name, args, result: mcpRes });
+            return mcpRes;
+          });
+        }
+      }
+    }
+
+    const routerOrigin = new URL(this.byok.baseUrl).origin;
+    const slyContextNote =
+      forwardedSlyData && Object.keys(forwardedSlyData).length > 0
+        ? `\nAllowed non-sensitive context: ${JSON.stringify(forwardedSlyData)}`
+        : "";
+
+    const messages = [
+      {
+        role: "system",
+        content: `${agentDef.instructions || `You are ${agentDef.name}.`}${slyContextNote}\nFollow your tool schemas strictly. Never invent facts, prices, or tool results. Respect cancelled confirmations.`
+      },
+      { role: "user", content: userInput }
     ];
 
-    if (safeQuery && !/full.*audit|run.*audit/i.test(safeQuery)) {
-      summaryParts.push(`Focused on your request: "${safeQuery}".`);
+    const maxTurns = Math.min(Number(network.max_steps || 8), 10);
+    let finalText = "";
+
+    for (let turn = 0; turn < maxTurns; turn++) {
+      this._checkBudget(ctx);
+      this._emitTrace(ctx, {
+        agent: agentDef.name,
+        kind: "llm",
+        origin: routerOrigin,
+        status: "running",
+        detail: `Turn ${turn + 1}/${maxTurns} -> ${this.byok.model} (${compiledTools.length} bound tool(s), zero PHI)`
+      });
+
+      const body = {
+        model: this.byok.model,
+        temperature: network.llm_config?.temperature ?? 0.2,
+        messages
+      };
+      if (compiledTools.length > 0) {
+        body.tools = compiledTools;
+        body.tool_choice = "auto";
+      }
+
+      const headers = { "Content-Type": "application/json" };
+      if (this.byok.apiKey) {
+        headers.Authorization = `Bearer ${this.byok.apiKey}`;
+      }
+
+      const res = await this.fetchImpl(`${this.byok.baseUrl}/chat/completions`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(body)
+      });
+
+      if (!res.ok) {
+        const txt = await res.text();
+        throw new Error(`BYOK router error (${res.status}): ${txt.slice(0, 200)}`);
+      }
+
+      const data = await res.json();
+      const msg = data.choices?.[0]?.message;
+      if (!msg) {
+        throw new Error("BYOK router returned an empty completion choice.");
+      }
+
+      messages.push(msg);
+      const toolCalls = Array.isArray(msg.tool_calls) ? msg.tool_calls : [];
+
+      if (toolCalls.length === 0) {
+        finalText = typeof msg.content === "string" ? msg.content.trim() : "";
+        this._emitTrace(ctx, {
+          agent: agentDef.name,
+          kind: "llm",
+          origin: routerOrigin,
+          status: "succeeded",
+          detail: `Completed in ${turn + 1} turn(s).`
+        });
+        break;
+      }
+
+      for (const tc of toolCalls) {
+        const fnName = tc.function?.name;
+        const rawArgs = safeJsonParse(tc.function?.arguments, {});
+        const handler = dispatchMap.get(fnName);
+        let toolResult;
+        if (!handler) {
+          toolResult = { ok: false, error: `Unknown or unauthorized tool '${fnName}'.` };
+        } else {
+          try {
+            toolResult = await handler(rawArgs);
+          } catch (err) {
+            toolResult = { ok: false, error: err.message };
+          }
+        }
+        messages.push({
+          role: "tool",
+          tool_call_id: tc.id,
+          name: fnName,
+          content: JSON.stringify(toolResult)
+        });
+      }
     }
 
-    const bulletLines = flagged.map((f) => {
-      const reasons = f.flags.map((fl) => `[${fl.type}] ${fl.message}`).join(" ");
-      return `- CPT ${f.cpt} (${f.description}): billed $${f.billed.toFixed(2)}, FairCare reference $${f.fairEstimate.toFixed(2)}, disputed $${f.lineSavings.toFixed(2)}. ${reasons}`;
-    });
-
-    const rightsLines = (mergedAudit.rights?.protections || []).map((p) => `- ${p.title}: ${p.detail}`);
-
-    const disputeLetter = [
-      `Date: ${today}`,
-      `To: Billing & Patient Financial Services, ${workspace.providerName || "Healthcare Provider"}`,
-      `From: [REDACTED_PATIENT_NAME]`,
-      `Account #: [REDACTED_ACCOUNT_NUMBER] | Insurance Member ID: [REDACTED_MEMBER_ID]`,
-      `Service Date: ${workspace.serviceDate || "See statement"}`,
-      ``,
-      `Subject: Itemized billing audit, error removal, and rate adjustment request`,
-      ``,
-      `Dear Billing Department,`,
-      ``,
-      `I am disputing charges on my recent statement totaling $${mergedAudit.totalBilled.toFixed(2)}. A line-by-line review against public Medicare reference rates and NCCI bundling rules found $${mergedAudit.potentialSavings.toFixed(2)} in duplicate, unbundled, or high-markup charges:`,
-      ``,
-      ...(bulletLines.length ? bulletLines : ["- Requesting complete CPT/HCPCS itemized breakdown and Medical Record review."]),
-      ``,
-      `Requested Actions (within 30 days):`,
-      `1. Remove duplicate and NCCI-unbundled line items immediately.`,
-      `2. Re-price out-of-range charges to fair Medicare/commercial benchmark rates (target adjusted balance: $${mergedAudit.totalBenchmark.toFixed(2)}).`,
-      `3. Pause all collections or credit reporting while this formal dispute is under review.`,
-      `4. Provide your hospital Financial Assistance / Charity Care (IRS 501(r)) application if eligible.`,
-      ...(rightsLines.length ? ["", "Applicable Patient Protections:", ...rightsLines] : []),
-      ``,
-      `Sincerely,`,
-      `[REDACTED_PATIENT_NAME]`,
-      `Contact: [REDACTED_EMAIL] | [REDACTED_PHONE]`
-    ].join("\n");
-
-    return { summary: summaryParts.join(" "), disputeLetter };
+    return { text: finalText, data: { text: finalText } };
   }
 
-  async _runBYOKSynthesis({ safeQuery, workspace, mergedAudit, peerOutcome, peerError }) {
-    // Spec Section 4: BYOK key stays in caller browser and goes ONLY to the visitor's chosen router
-    const flagged = mergedAudit.lineFindings.filter((f) => f.flags.length > 0);
-    const payload = {
-      query: safeQuery,
-      facility: workspace.providerName,
-      totalBilled: mergedAudit.totalBilled,
-      totalBenchmark: mergedAudit.totalBenchmark,
-      potentialSavings: mergedAudit.potentialSavings,
-      peerBenchmarked: Boolean(peerOutcome),
-      peerNote: peerError || peerOutcome?.rawText || "",
-      flaggedItems: flagged
-    };
+  /**
+   * Generic schema-driven zero-key traversal for any OAW MVP 0.3 network (including
+   * arbitrary third-party peer networks). Discovers MCP tools via tools/list, binds
+   * arguments from the input according to each tool's JSON Schema, and invokes allowlisted
+   * tools without any domain-specific hardcoding.
+   */
+  async _runGenericZeroKeyNode({
+    agentDef,
+    networkName,
+    networkOrigin,
+    byName,
+    userInput,
+    forwardedSlyData,
+    bypassClosedPolicy,
+    ctx,
+    runSubagent,
+    recordMcp,
+    recordTool
+  }) {
+    const subSummaries = [];
 
-    const res = await this.fetchImpl(`${this.byok.baseUrl}/chat/completions`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${this.byok.apiKey}`
-      },
-      body: JSON.stringify({
-        model: this.byok.model,
-        temperature: 0.2,
-        response_format: { type: "json_object" },
-        messages: [
-          {
-            role: "system",
-            content:
-              "You are dispute_drafter in ClearBill Desk (Open Agentic Web MVP 0.3). Never invent numbers or prices. Use ONLY the grounded audit figures provided. Keep patient PII as placeholders: [REDACTED_PATIENT_NAME], [REDACTED_ACCOUNT_NUMBER], [REDACTED_MEMBER_ID], [REDACTED_EMAIL], [REDACTED_PHONE]. Return strict JSON with keys 'summary' (2-3 crisp sentences) and 'disputeLetter' (formal itemized dispute letter string)."
-          },
-          { role: "user", content: JSON.stringify(payload) }
-        ]
-      })
-    });
+    for (const ref of agentDef.tools || []) {
+      if (typeof ref === "string") {
+        const sub = byName.get(ref);
+        if (sub && sub.instructions) {
+          const subOut = await runSubagent(sub.name, userInput);
+          if (subOut?.text) subSummaries.push(`${sub.name}: ${subOut.text}`);
+        }
+      } else if (ref && typeof ref === "object" && ref.url) {
+        const discovered = await this.discoverMcpTools(ref.url, ctx, { bypassClosedPolicy });
+        const allowedSet = Array.isArray(ref.tools) && ref.tools.length > 0 ? new Set(ref.tools) : null;
+        for (const tool of discovered) {
+          if (allowedSet && !allowedSet.has(tool.name)) continue;
+          const inferredArgs = this._inferArgsFromSchema(tool.inputSchema, userInput, forwardedSlyData);
+          const check = validateActionArgs(tool.inputSchema, inferredArgs);
+          if (!check.valid) continue;
 
-    if (!res.ok) {
-      const txt = await res.text();
-      throw new Error(`BYOK router error (${res.status}): ${txt.slice(0, 180)}`);
+          const mcpRes = await this.callMcpTool(
+            {
+              mcpUrl: ref.url,
+              toolName: tool.name,
+              args: inferredArgs,
+              allowedTools: ref.tools || null,
+              bypassClosedPolicy
+            },
+            ctx
+          );
+          recordMcp({ url: ref.url, toolName: tool.name, args: inferredArgs, result: mcpRes });
+          recordTool({ kind: "mcp", name: tool.name, args: inferredArgs, result: mcpRes });
+          const textContent = mcpRes?.content?.find((c) => c.type === "text")?.text;
+          subSummaries.push(textContent || JSON.stringify(mcpRes?.structuredContent || mcpRes));
+        }
+      }
     }
-    const data = await res.json();
-    const content = data.choices?.[0]?.message?.content || "{}";
-    const parsed = JSON.parse(content);
-    return {
-      summary: parsed.summary || "Audit synthesized via BYOK router.",
-      disputeLetter: parsed.disputeLetter || this._composeDeterministicDispute({ safeQuery, workspace, mergedAudit, peerOutcome, peerError }).disputeLetter
-    };
+
+    const summary =
+      subSummaries.length > 0
+        ? subSummaries.join(" | ")
+        : `${networkName}/${agentDef.name} (${networkOrigin}) validated and ready.`;
+
+    return { text: summary, data: { text: summary } };
+  }
+
+  /**
+   * Generic JSON-Schema argument synthesizer for zero-key read-only MCP invocation.
+   * Extracts tokens matching schema field types without knowing any domain specifics.
+   */
+  _inferArgsFromSchema(schema, inputText, forwardedSlyData = {}) {
+    if (!schema || schema.type !== "object" || !schema.properties) return {};
+    const args = {};
+    const text = String(inputText || "");
+    const fiveDigitTokens = Array.from(new Set(text.match(/\b\d{5}\b/g) || []));
+    const wordTokens = Array.from(new Set(text.match(/\b[A-Za-z0-9_-]{3,}\b/g) || [])).slice(0, 12);
+
+    for (const [key, prop] of Object.entries(schema.properties)) {
+      if (key in forwardedSlyData) {
+        args[key] = forwardedSlyData[key];
+        continue;
+      }
+      if (prop.type === "array") {
+        if (fiveDigitTokens.length > 0 && /code|id|zip|item/i.test(key)) {
+          args[key] = fiveDigitTokens;
+        } else if (fiveDigitTokens.length > 0) {
+          args[key] = fiveDigitTokens;
+        } else if (wordTokens.length > 0) {
+          args[key] = wordTokens;
+        }
+      } else if (prop.type === "string") {
+        if (prop.enum && prop.enum.length > 0) {
+          const hit = prop.enum.find((v) => text.toLowerCase().includes(String(v).toLowerCase()));
+          args[key] = hit || prop.enum[0];
+        } else if (/locale|lang/i.test(key)) {
+          args[key] = forwardedSlyData.locale || "en-US";
+        } else if (/currency/i.test(key)) {
+          args[key] = forwardedSlyData.currency || "USD";
+        } else {
+          args[key] = text.slice(0, 200);
+        }
+      } else if (prop.type === "number" || prop.type === "integer") {
+        const numMatch = text.match(/\b\d+(?:\.\d+)?\b/);
+        if (numMatch) args[key] = prop.type === "integer" ? parseInt(numMatch[0], 10) : Number(numMatch[0]);
+      } else if (prop.type === "boolean") {
+        args[key] = false;
+      }
+    }
+    return args;
   }
 
   _checkBudget(ctx, { isRemote = false } = {}) {
@@ -1006,7 +1294,7 @@ export class OpenAgenticRuntime {
   }
 
   /**
-   * Section 6 MVP Interoperability & Security Self-Test Suite.
+   * Section 6 MVP Interoperability and Security Self-Test Suite.
    * Executes real positive and negative assertions directly in the browser runtime.
    */
   async runSection6SelfTests() {
@@ -1039,7 +1327,9 @@ export class OpenAgenticRuntime {
     let cycleCaught = false;
     let cycleMsg = "";
     try {
-      const peerUrl = Object.values(this.links?.networks?.[this.networkName] || {})[0] || "https://faircare-reference-peer.ricardoramos3110.workers.dev/faircare_tariff";
+      const peerUrl =
+        Object.values(this.links?.networks?.[this.networkName] || {})[0] ||
+        "https://peer.example/reference_net";
       const parsed = parsePeerNetworkUrl(peerUrl);
       const fakeCtx = {
         startedAt: Date.now(),
@@ -1049,7 +1339,7 @@ export class OpenAgenticRuntime {
         callStack: [`${this.origin}:${this.networkName}`, `${parsed.origin}:${parsed.networkName}`],
         trace: []
       };
-      await this.invokePeerNetwork(peerUrl, "CPT 99284", fakeCtx);
+      await this.invokePeerNetwork(peerUrl, "cycle check", fakeCtx);
     } catch (err) {
       cycleCaught = /cycle detected/i.test(err.message);
       cycleMsg = err.message;
@@ -1060,7 +1350,14 @@ export class OpenAgenticRuntime {
     let budgetCaught = false;
     let budgetMsg = "";
     try {
-      const overCtx = { startedAt: Date.now(), depth: 0, invocations: this.limits.maxInvocations, remoteCalls: 0, callStack: [], trace: [] };
+      const overCtx = {
+        startedAt: Date.now(),
+        depth: 0,
+        invocations: this.limits.maxInvocations,
+        remoteCalls: 0,
+        callStack: [],
+        trace: []
+      };
       this._checkBudget(overCtx);
     } catch (err) {
       budgetCaught = /budget exceeded/i.test(err.message);
@@ -1080,12 +1377,12 @@ export class OpenAgenticRuntime {
 
     // 6. Private Context (sly_data) deny-by-default boundary check
     const testFw = new SlyDataFirewall({
-      patient_name: "Elena Vance",
+      patient_name: "Alex Mercer",
       ssn: "123-45-6789",
-      member_id: "INS-998877",
+      member_id: "ID-998877",
       locale: "en-US"
     });
-    const boundary = testFw.filterForDestination("peer:faircare_tariff", ["locale"]);
+    const boundary = testFw.filterForDestination("peer:external_network", ["locale"]);
     const noSecretsLeaked =
       boundary.forwarded.locale === "en-US" &&
       !("patient_name" in boundary.forwarded) &&
@@ -1110,7 +1407,9 @@ export class OpenAgenticRuntime {
       "S6-7",
       "Credential Isolation: BYOK Key Stripped from Traces & Peer Requests",
       traceClean,
-      traceClean ? `Canary redacted -> "${traceCtx.trace[0].detail}"; peer fetches use credentials:'omit'.` : "Key leaked!"
+      traceClean
+        ? `Canary redacted -> "${traceCtx.trace[0].detail}"; peer fetches use credentials:'omit'.`
+        : "Key leaked!"
     );
 
     return {

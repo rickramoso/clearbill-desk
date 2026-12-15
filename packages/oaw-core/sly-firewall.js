@@ -1,9 +1,9 @@
 /**
- * sly-firewall.js — Zero-dependency Browser-Local PII/PHI Redactor & sly_data Boundary Firewall
+ * sly-firewall.js: Zero-dependency browser-local PII redactor and sly_data boundary firewall.
  * Implements Open Agentic Web MVP 0.3 Private Context rules (Spec Sections 1.2, 2.1, 5, 6):
- * - Sensitive visitor fields live strictly in browser-local `sly_data`.
+ * - Sensitive visitor fields live in browser-local sly_data.
  * - Outbound prompts and cross-origin peer calls are scrubbed automatically.
- * - Cross-boundary `sly_data` forwarding is DENY-BY-DEFAULT; only explicitly allowed
+ * - Cross-boundary sly_data forwarding is deny-by-default; only explicitly allowed
  *   non-sensitive keys bound to a specific destination network identity may pass.
  */
 
@@ -111,7 +111,7 @@ export class SlyDataFirewall {
   }
 
   /**
-   * Re-hydrate placeholders locally inside the visitor's browser (e.g., for printing a dispute letter).
+   * Re-hydrate placeholders locally inside the visitor's browser (e.g., for local export).
    * Never sent back to any model or peer.
    */
   rehydrateLocally(text) {
