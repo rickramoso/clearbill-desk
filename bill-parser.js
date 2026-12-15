@@ -257,14 +257,15 @@ export function parseBillText(rawText, firewall) {
 
   // Extract optional facility name & service date from non-PII headers
   let providerName = "";
+  let fallbackProvider = "";
   let serviceDate = "";
 
   for (const line of lines.slice(0, 8)) {
     const provMatch = line.match(/^(?:Hospital|Provider|Facility|Clinic)\s*[:#-]\s*(.+)$/i);
     if (provMatch && !providerName) {
       providerName = provMatch[1].trim();
-    } else if (!providerName && /\b(hospital|medical center|clinic|health|memorial|general)\b/i.test(line) && !/\b\d{5}\b/.test(line)) {
-      providerName = line.slice(0, 80);
+    } else if (!fallbackProvider && /\b(hospital|medical center|clinic|health|memorial|general)\b/i.test(line) && !/\b\d{5}\b/.test(line)) {
+      fallbackProvider = line.slice(0, 80);
     }
 
     const dateMatch = line.match(/(?:Service\s*Date|Date\s*of\s*Service|Statement\s*Date)\s*[:#-]?\s*(\d{4}-\d{2}-\d{2}|\d{1,2}\/\d{1,2}\/\d{2,4})/i);
@@ -272,6 +273,7 @@ export function parseBillText(rawText, firewall) {
       serviceDate = dateMatch[1];
     }
   }
+  if (!providerName && fallbackProvider) providerName = fallbackProvider;
 
   const parsedItems = [];
   const defaultDate = serviceDate || new Date().toISOString().slice(0, 10);

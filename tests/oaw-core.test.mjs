@@ -363,6 +363,9 @@ test("Local PDF generator + browser-local PDF parser extracts CPT lines and scru
 
   const fw = new SlyDataFirewall();
   const parsed = parseBillText(text, fw);
+  assert.equal(parsed.providerName, "Mercy General Hospital (Emergency Dept)");
+  assert.equal(fw.getPrivateSnapshot().patient_name, "Jordan Rivera");
+  assert.equal(fw.getPrivateSnapshot().member_id, "UHC-77410288");
   assert.equal(parsed.items.length, 7);
   assert.equal(parsed.items[0].cpt, "99284");
   assert.equal(parsed.items[0].billed, 3650);

@@ -8,13 +8,13 @@
  */
 
 const PII_PATTERNS = [
-  { key: "ssn", label: "[REDACTED_SSN]", regex: /\b\d{3}-\d{2}-\d{4}\b/g },
-  { key: "email", label: "[REDACTED_EMAIL]", regex: /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi },
-  { key: "phone", label: "[REDACTED_PHONE]", regex: /(?:\+?1[-.\s]?)?\(?\d{3}\)?[-.\s]\d{3}[-.\s]\d{4}\b/g },
-  { key: "dob", label: "[REDACTED_DOB]", regex: /\b(?:DOB|Date of Birth|Birthdate)\s*[:#-]?\s*\d{1,4}[/-]\d{1,2}[/-]\d{1,4}\b/gi },
-  { key: "member_id", label: "[REDACTED_MEMBER_ID]", regex: /\b(?:Member\s*ID|Policy\s*#?|Insurance\s*ID|Subscriber\s*ID)\s*[:#-]?\s*[A-Z0-9-]{5,20}\b/gi },
-  { key: "account_number", label: "[REDACTED_ACCOUNT]", regex: /\b(?:Account\s*#?|Acct\s*#?|MRN|Patient\s*ID)\s*[:#-]?\s*[A-Z0-9-]{4,20}\b/gi },
-  { key: "patient_name", label: "[REDACTED_PATIENT]", regex: /\b(?:Patient(?:\s+Name)?|Subscriber)\s*[:#-]\s*([A-Z][a-z]+(?:\s+[A-Z][a-z]+){1,3})/g }
+  { key: "ssn", label: "[REDACTED_SSN]", regex: /\b(\d{3}-\d{2}-\d{4})\b/g },
+  { key: "email", label: "[REDACTED_EMAIL]", regex: /\b([A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,})\b/gi },
+  { key: "phone", label: "[REDACTED_PHONE]", regex: /((?:\+?1[-.\s]?)?\(?\d{3}\)?[-.\s]\d{3}[-.\s]\d{4})\b/g },
+  { key: "dob", label: "[REDACTED_DOB]", regex: /\b(?:DOB|Date of Birth|Birthdate)\s*[:#-]?\s*(\d{1,4}[/-]\d{1,2}[/-]\d{1,4})\b/gi },
+  { key: "member_id", label: "[REDACTED_MEMBER_ID]", regex: /\b(?:Member\s*ID|Policy\s*#?|Insurance\s*ID|Subscriber\s*ID)\s*[:#-]?\s*([A-Z0-9-]{5,20})\b/gi },
+  { key: "account_number", label: "[REDACTED_ACCOUNT_NUMBER]", regex: /\b(?:Account\s*#?|Acct\s*#?|MRN|Patient\s*ID)\s*[:#-]?\s*([A-Z0-9-]{4,20})\b/gi },
+  { key: "patient_name", label: "[REDACTED_PATIENT_NAME]", regex: /\b(?:Patient(?:\s+Name)?|Subscriber)\s*[:#-]\s*([A-Z][a-z]+(?:\s+[A-Z][a-z]+){1,3})/g }
 ];
 
 export class SlyDataFirewall {
@@ -67,10 +67,11 @@ export class SlyDataFirewall {
 
     // 2. Redact pattern-matched PHI/PII
     for (const rule of PII_PATTERNS) {
-      const matches = sanitized.match(rule.regex);
-      if (matches && matches.length > 0) {
+      const execRe = new RegExp(rule.regex.source, rule.regex.flags);
+      const firstMatch = execRe.exec(sanitized);
+      if (firstMatch) {
         if (!this._vault[rule.key]) {
-          this._vault[rule.key] = matches[0];
+          this._vault[rule.key] = (firstMatch[1] || firstMatch[0]).trim();
         }
         sanitized = sanitized.replace(rule.regex, rule.label);
         if (!redactedFields.includes(rule.key)) redactedFields.push(rule.key);
