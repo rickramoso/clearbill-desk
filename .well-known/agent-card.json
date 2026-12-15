@@ -1,0 +1,26 @@
+{
+  "name": "ClearBill Desk",
+  "description": "Privacy-first browser-native multi-agent medical bill auditor and dispute studio conforming to Open Agentic Web MVP Profile 0.3.",
+  "url": "https://rickramoso.github.io/clearbill-desk/",
+  "version": "1.0.0",
+  "protocolVersion": "0.3.0",
+  "capabilities": {
+    "streaming": false,
+    "pushNotifications": false,
+    "stateTransitionHistory": true
+  },
+  "defaultInputModes": ["text/plain", "application/json"],
+  "defaultOutputModes": ["text/plain", "application/json"],
+  "skills": [
+    {
+      "id": "audit_medical_bill",
+      "name": "Audit Itemized Medical Bill",
+      "description": "Scans itemized CPT charges for duplicates, math errors, NCCI unbundling, and excess markups while keeping patient PHI in local sly_data."
+    },
+    {
+      "id": "draft_dispute_letter",
+      "name": "Draft Billing Dispute Letter",
+      "description": "Produces an itemized formal billing dispute and financial-assistance request letter."
+    }
+  ]
+}

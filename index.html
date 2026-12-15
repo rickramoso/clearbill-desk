@@ -1,0 +1,358 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ClearBill Desk — Open Agentic Medical Bill Auditor</title>
+  <meta name="description" content="Privacy-first browser-native multi-agent medical bill auditor and dispute studio built on Open Agentic Web MVP Profile 0.3." />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand-group">
+        <div class="brand-mark" aria-hidden="true">CB</div>
+        <div>
+          <h1 class="brand-title">
+            ClearBill Desk
+            <span class="pill">OAW MVP 0.3</span>
+            <span class="pill ok">Zero-PHI Local Vault</span>
+          </h1>
+          <p class="brand-sub">Browser-native multi-agent medical bill auditor &amp; cross-origin FairCare peer composer</p>
+        </div>
+      </div>
+
+      <nav class="nav-tabs" role="tablist" aria-label="Workspace Views">
+        <button class="nav-tab active" data-tab="desk" role="tab" aria-selected="true">1. Bill Audit Desk</button>
+        <button class="nav-tab" data-tab="telemetry" role="tab" aria-selected="false">2. Privacy &amp; Protocol Trace</button>
+        <button class="nav-tab" data-tab="conformance" role="tab" aria-selected="false">3. MVP 0.3 Conformance Lab</button>
+      </nav>
+
+      <div class="artifact-links">
+        <a href="./agent-manifest.json" target="_blank" rel="noopener">agent-manifest.json</a>
+        <a href="./clearbill_desk.network.json" target="_blank" rel="noopener">network.json</a>
+        <a href="./links.json" target="_blank" rel="noopener">links.json</a>
+        <a href="https://faircare-reference-peer.ricardoramos3110.workers.dev/" target="_blank" rel="noopener">FairCare Peer ↗</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="page">
+    <!-- Top KPI Strip -->
+    <section class="kpi-grid" aria-label="Audit Summary Metrics">
+      <div class="kpi-card">
+        <div class="kpi-label">Total Billed</div>
+        <div class="kpi-value" id="kpiBilled">$0.00</div>
+        <div class="kpi-hint" id="kpiLineCount">0 CPT line items</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">FairCare Benchmark</div>
+        <div class="kpi-value brand" id="kpiBenchmark">—</div>
+        <div class="kpi-hint" id="kpiPeerStatus">Awaiting cross-origin peer audit</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Potential Savings</div>
+        <div class="kpi-value savings" id="kpiSavings">—</div>
+        <div class="kpi-hint" id="kpiFlagCount">Duplicates, unbundling &amp; markups</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Protected Local sly_data</div>
+        <div class="kpi-value" id="kpiPrivateCount">0 fields</div>
+        <div class="kpi-hint">Never transmitted to peers or LLMs</div>
+      </div>
+    </section>
+
+    <!-- TAB 1: BILL AUDIT DESK -->
+    <section id="tab-desk" class="tab-panel active">
+      <div class="main-grid">
+        <!-- Left Column: Bill Input, Audit Table & CRUSE Chart -->
+        <div class="stack">
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h2 class="card-title">Itemized Statement &amp; Private Patient Vault</h2>
+                <p class="muted">Load a sample statement or edit lines. Patient identifiers remain strictly in browser-local <code>sly_data</code>.</p>
+              </div>
+              <div class="btn-row" id="sampleButtons"></div>
+            </div>
+
+            <div class="field-grid" style="margin-bottom: 12px;">
+              <div class="field">
+                <label for="providerInput">Hospital / Clinic Name (Non-PII)</label>
+                <input id="providerInput" class="input" type="text" />
+              </div>
+              <div class="field">
+                <label for="patientNameInput">Patient Name (Local sly_data 🔒)</label>
+                <input id="patientNameInput" class="input" type="text" />
+              </div>
+              <div class="field">
+                <label for="memberIdInput">Insurance Member ID (Local sly_data 🔒)</label>
+                <input id="memberIdInput" class="input" type="text" />
+              </div>
+            </div>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>CPT</th>
+                    <th>Service Description &amp; Audit Findings</th>
+                    <th class="num">Qty</th>
+                    <th class="num">Billed</th>
+                    <th class="num">FairCare Ref</th>
+                    <th class="num">Disputed</th>
+                  </tr>
+                </thead>
+                <tbody id="billTableBody"></tbody>
+              </table>
+            </div>
+
+            <div class="btn-row" style="margin-top: 12px; justify-content: space-between;">
+              <div class="btn-row">
+                <input id="newCptInput" class="input mono" style="width: 96px;" placeholder="CPT 93000" />
+                <input id="newDescInput" class="input" style="width: 210px;" placeholder="Service description" />
+                <input id="newAmtInput" class="input mono" style="width: 100px;" type="number" min="1" placeholder="$ Billed" />
+                <button id="addLineBtn" class="btn sm">+ Add Line</button>
+              </div>
+              <button id="clearWorkspaceBtn" class="btn sm danger">Clear Workspace (Confirm)</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h2 class="card-title">CRUSE Visual Comparison — Billed vs. FairCare Public Reference</h2>
+                <p class="muted">Grounded numbers returned across origins from <code>faircare_tariff</code> MCP tools.</p>
+              </div>
+              <span class="pill neutral" id="chartBadge">Ready</span>
+            </div>
+            <div class="chart-legend">
+              <span><i class="dot" style="background:#ef4444;"></i>Hospital Billed</span>
+              <span><i class="dot" style="background:#0f766e;"></i>FairCare Reference Rate</span>
+            </div>
+            <div id="cruseChart" class="chart-bars">
+              <p class="muted">Run the multi-agent audit to generate the live line-by-line rate comparison.</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right Column: Multi-Agent Controls, Dispute Studio & BYOK Router -->
+        <div class="stack">
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h2 class="card-title">Multi-Agent Audit Coordinator</h2>
+                <p class="muted">Executes <code>clearbill_coordinator</code> → <code>bill_auditor</code> → cross-origin <code>faircare_tariff</code> peer → <code>dispute_drafter</code>.</p>
+              </div>
+              <span class="pill" id="runtimeModePill">Zero-Key Local</span>
+            </div>
+
+            <div class="btn-row" style="margin-bottom: 10px;">
+              <button id="runAuditBtn" class="btn primary" style="flex: 1;">
+                Run Full Multi-Agent Audit &amp; Peer Benchmark
+              </button>
+            </div>
+
+            <div class="btn-row" style="margin-bottom: 12px;">
+              <input id="queryInput" class="input" style="flex: 1;" placeholder="Ask ClearBill agents (e.g. Focus on NCCI unbundling & IRS 501(r) aid)..." />
+              <button id="askAgentBtn" class="btn">Ask</button>
+            </div>
+
+            <div id="agentSummaryBox" class="summary-box">
+              Ready. Click <strong>Run Full Multi-Agent Audit</strong> to scan this statement locally and request consent to query <strong>FairCare Reference Peer</strong> across origins.
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h2 class="card-title">Formal Dispute Letter Studio</h2>
+                <p class="muted">Drafted with <code>[REDACTED_*]</code> placeholders; patient details are re-hydrated strictly in your browser on export.</p>
+              </div>
+              <label style="font-size: 12px; display: flex; align-items: center; gap: 6px; cursor: pointer;">
+                <input id="rehydrateToggle" type="checkbox" />
+                Preview with local PII
+              </label>
+            </div>
+            <textarea id="disputeLetterArea" class="textarea" rows="13" placeholder="Run an audit to draft an itemized hospital billing dispute & No Surprises Act letter..."></textarea>
+            <div class="btn-row" style="margin-top: 10px; justify-content: space-between;">
+              <button id="copyLetterBtn" class="btn sm">Copy Letter</button>
+              <button id="exportPacketBtn" class="btn primary sm">Export Dispute Packet (HITL Confirm)</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <details class="settings-box">
+              <summary>
+                <span>⚙ Pluggable Inference / BYOK LLM Router (Tenet 3)</span>
+                <span class="pill neutral" id="byokSummaryTag">Zero-Key Active</span>
+              </summary>
+              <p class="muted" style="margin: 10px 0;">
+                ClearBill Desk runs instantly with zero API key using its deterministic browser engine. Optionally connect Mozilla Otari, OpenAI, OpenRouter, or local Ollama. Your key stays in <code>localStorage</code>, is never sent to peer sites, and can be deleted anytime.
+              </p>
+              <div style="display: grid; gap: 8px;">
+                <div class="field">
+                  <label for="byokModeSelect">Inference Mode</label>
+                  <select id="byokModeSelect" class="select">
+                    <option value="local">Zero-Key Deterministic Browser Engine (Default)</option>
+                    <option value="byok">Bring Your Own Key (OpenAI-Compatible Router)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="byokPresetSelect">Quick Router Preset</label>
+                  <select id="byokPresetSelect" class="select">
+                    <option value="https://api.otari.ai/api/v1|alibaba/qwen3.8-flash">Mozilla Otari (api.otari.ai)</option>
+                    <option value="https://api.openai.com/v1|gpt-4o-mini">OpenAI (api.openai.com)</option>
+                    <option value="https://openrouter.ai/api/v1|openai/gpt-4o-mini">OpenRouter (openrouter.ai)</option>
+                    <option value="http://localhost:11434/v1|llama3.2">Ollama Local (localhost:11434)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="byokBaseUrl">Router Base URL</label>
+                  <input id="byokBaseUrl" class="input mono" type="url" value="https://api.otari.ai/api/v1" />
+                </div>
+                <div class="field">
+                  <label for="byokModel">Model Name</label>
+                  <input id="byokModel" class="input mono" type="text" value="gpt-4o-mini" />
+                </div>
+                <div class="field">
+                  <label for="byokApiKey">API Key (Stored locally in browser only)</label>
+                  <input id="byokApiKey" class="input mono" type="password" placeholder="sk-... or otari key" />
+                </div>
+                <div class="btn-row">
+                  <button id="saveByokBtn" class="btn primary sm">Save Router Settings</button>
+                  <button id="deleteByokBtn" class="btn danger sm">Delete Stored Key</button>
+                </div>
+              </div>
+            </details>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: PRIVACY & PROTOCOL TRACE -->
+    <section id="tab-telemetry" class="tab-panel">
+      <div class="stack">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title">Live sly_data Privacy Firewall Diff (Spec Section 2.1 &amp; 5)</h2>
+              <p class="muted">Proves browser-local patient PHI never crosses into peer requests or external model prompts (deny-by-default).</p>
+            </div>
+            <span class="pill ok">Deny-By-Default Enforced</span>
+          </div>
+          <div class="diff-grid">
+            <div>
+              <div class="kpi-label" style="margin-bottom: 6px;">🔒 Browser-Local sly_data Vault (Never Sent)</div>
+              <pre id="slyVaultPre" class="code-panel">{}</pre>
+            </div>
+            <div>
+              <div class="kpi-label" style="margin-bottom: 6px;">🌐 Cross-Origin Outbound Boundary Log (Allowed Keys Only)</div>
+              <pre id="slyBoundaryPre" class="code-panel">No cross-origin transfers yet. Run an audit to inspect live boundary filtering.</pre>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title">Live Multi-Agent, Peer &amp; MCP Execution Trace</h2>
+              <p class="muted">Observable execution across origins, consent decisions, action receipts, and MCP tool invocations (zero secrets).</p>
+            </div>
+            <button id="resetConsentBtn" class="btn sm">Reset Session Peer Consents</button>
+          </div>
+          <div id="traceList" class="trace-list">
+            <p class="muted">No execution events yet. Run an audit in Tab 1.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: MVP 0.3 CONFORMANCE & PEER LAB -->
+    <section id="tab-conformance" class="tab-panel">
+      <div class="main-grid">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title">Section 6 MVP 0.3 Interoperability &amp; Security Self-Test Suite</h2>
+              <p class="muted">Runs live positive and negative conformance checks directly against <code>packages/oaw-core</code> in your browser.</p>
+            </div>
+            <button id="runConformanceBtn" class="btn primary sm">Run All 7 Checks</button>
+          </div>
+          <div id="conformanceResults" class="check-list">
+            <p class="muted">Click <strong>Run All 7 Checks</strong> to verify Neuro SAN schema, malformed network rejection, cycle detection, budget caps, denied origin blocking, sly_data isolation, and BYOK key non-disclosure.</p>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title">Universal Open Agentic Web Peer Inspector &amp; Validator</h2>
+              <p class="muted">Paste any CORS-enabled <code>agent-manifest.json</code> URL to validate its MVP 0.3 conformance live.</p>
+            </div>
+          </div>
+          <div class="btn-row" style="margin-bottom: 10px;">
+            <input id="peerInspectUrl" class="input mono" style="flex: 1;" value="https://faircare-reference-peer.ricardoramos3110.workers.dev/agent-manifest.json" />
+            <button id="peerInspectBtn" class="btn primary sm">Validate &amp; Inspect</button>
+          </div>
+          <div class="btn-row" style="margin-bottom: 12px;">
+            <button class="btn sm peer-quick" data-url="https://faircare-reference-peer.ricardoramos3110.workers.dev/agent-manifest.json">FairCare Peer</button>
+            <button class="btn sm peer-quick" data-url="./agent-manifest.json">ClearBill Local</button>
+          </div>
+          <div id="peerValidationBadge" style="margin-bottom: 10px;"></div>
+          <pre id="peerInspectOutput" class="code-panel">Click "Validate &amp; Inspect" to fetch and validate a peer agent-manifest.json + Neuro SAN network.</pre>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>ClearBill Desk · Built for the Open Agentic Web Challenge (MVP Profile 0.3) · 100% Client-Side, Open Source (MIT)</span>
+    <span>Reusable core package: <code>packages/oaw-core/</code> · Peer origin: <code>faircare-reference-peer.ricardoramos3110.workers.dev</code></span>
+  </footer>
+
+  <!-- ORIGIN CONSENT MODAL (Spec Section 3.2 & 5) -->
+  <div id="consentModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="consentTitle">
+    <div class="modal">
+      <span class="pill">Cross-Origin Consent Gate</span>
+      <h3 id="consentTitle" style="margin-top: 8px;">Allow Contact with External Agentic Site?</h3>
+      <p class="muted">ClearBill Desk requests your approval before contacting a third-party origin. Your patient <code>sly_data</code> and any BYOK API key are never sent.</p>
+      <div class="modal-meta">
+        <div><strong>Destination Origin:</strong> <code id="consentOrigin"></code></div>
+        <div><strong>Target Network / Endpoint:</strong> <code id="consentTarget"></code></div>
+        <div><strong>Purpose:</strong> <span id="consentPurpose"></span></div>
+        <div><strong>Sanitized Outbound Preview:</strong> <code id="consentPreview"></code></div>
+        <div><strong>Stripped Local sly_data:</strong> <span id="consentStripped" class="pill ok"></span></div>
+      </div>
+      <div class="modal-actions">
+        <button id="consentDenyBtn" class="btn danger">Decline</button>
+        <button id="consentOnceBtn" class="btn">Allow Once</button>
+        <button id="consentSessionBtn" class="btn primary">Allow for This Session</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- HITL IRREVERSIBLE ACTION MODAL (Spec Section 3.1 & 5) -->
+  <div id="confirmModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+    <div class="modal">
+      <span class="pill danger">Irreversible Site Action — Human Approval Required</span>
+      <h3 id="confirmTitle" style="margin-top: 8px;">Confirm Action Execution</h3>
+      <p class="muted" id="confirmDesc"></p>
+      <div class="modal-meta">
+        <div><strong>Action:</strong> <code id="confirmActionName"></code></div>
+        <div><strong>Origin:</strong> <code id="confirmOrigin"></code></div>
+        <div><strong>Request ID:</strong> <code id="confirmReqId"></code></div>
+        <div><strong>Arguments:</strong> <code id="confirmArgs"></code></div>
+      </div>
+      <div class="modal-actions">
+        <button id="confirmCancelBtn" class="btn">Cancel</button>
+        <button id="confirmApproveBtn" class="btn primary">Confirm &amp; Execute</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

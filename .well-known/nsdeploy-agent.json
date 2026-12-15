@@ -1,0 +1,7 @@
+{
+  "protocol": "nsdeploy-agent-mcp/v1",
+  "network": "clearbill_desk",
+  "front_man": "clearbill_coordinator",
+  "available": false,
+  "reason": "Static browser-local deployment; patient bill data never leaves the browser."
+}

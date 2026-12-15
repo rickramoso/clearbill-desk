@@ -1,0 +1,20 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "clearbill_desk",
+      "front_man": "clearbill_coordinator",
+      "aliases": ["clearbill_desk", "clearbill_coordinator"],
+      "url": "clearbill_desk"
+    }
+  ],
+  "imports": [
+    {
+      "alias": "faircare_tariff",
+      "url": "https://faircare-reference-peer.ricardoramos3110.workers.dev/faircare_tariff"
+    }
+  ],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}

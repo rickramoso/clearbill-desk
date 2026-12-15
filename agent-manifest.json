@@ -1,0 +1,92 @@
+{
+  "spec_version": "0.3",
+  "brand": "ClearBill Desk",
+  "networks": [
+    {
+      "name": "clearbill_desk",
+      "front_man": "clearbill_coordinator",
+      "hocon": "./clearbill_desk.network.json",
+      "description": "Browser-local medical bill auditor & dispute studio. Scrubs patient PHI into local sly_data, detects duplicate/unbundled CPT charges, benchmarks against cross-origin FairCare Reference Peer after consent, and drafts formal dispute letters.",
+      "tags": [
+        "agentified-website",
+        "social-good",
+        "privacy-first",
+        "cross-origin-peer",
+        "mcp-client"
+      ],
+      "sample_queries": [
+        "Run a full audit on this ER bill, check FairCare reference rates, and draft a formal dispute letter.",
+        "Which line items look duplicated or unbundled according to NCCI rules?",
+        "Draft a No Surprises Act and IRS 501(r) charity-care letter using my local private details."
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [
+    "https://faircare-reference-peer.ricardoramos3110.workers.dev"
+  ],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [
+      "https://untrusted-tracker.evil.example"
+    ],
+    "note": "Contacts only the public FairCare Reference Peer origin listed in allowed_peers after explicit visitor consent, sending zero patient PHI."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "clearbill_desk",
+    "front_man": "clearbill_coordinator",
+    "available": false,
+    "reason": "ClearBill Desk is a static browser-local bundle; all patient bill data stays strictly on the visitor's device."
+  },
+  "theme": {
+    "primary": "#0f766e"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "clearbill_desk",
+        "front_man": "clearbill_coordinator",
+        "aliases": [
+          "clearbill_desk",
+          "clearbill_coordinator"
+        ],
+        "url": "clearbill_desk"
+      }
+    ],
+    "imports": [
+      {
+        "alias": "faircare_tariff",
+        "url": "https://faircare-reference-peer.ricardoramos3110.workers.dev/faircare_tariff"
+      }
+    ],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": [
+      "get_bill_workspace",
+      "flag_billing_issues",
+      "update_dispute_draft",
+      "export_dispute_packet",
+      "clear_case_workspace"
+    ]
+  }
+}

@@ -1,0 +1,121 @@
+{
+  "metadata": {
+    "description": "ClearBill Desk: privacy-preserving multi-agent medical bill auditor and dispute drafter. Keeps patient PII/PHI strictly in browser-local sly_data while collaborating across origins with FairCare Reference Peer.",
+    "sample_queries": [
+      "Run a full audit on this ER bill, check FairCare reference rates, and draft a formal dispute letter.",
+      "Which line items are duplicated or unbundled?",
+      "Draft a No Surprises Act and financial assistance request letter."
+    ]
+  },
+  "llm_config": {
+    "model_name": "gpt-4o-mini",
+    "temperature": 0.2
+  },
+  "max_steps": 12,
+  "cruse": {
+    "version": 1
+  },
+  "sly_data_policy": {
+    "deny_by_default": true,
+    "local_only_keys": [
+      "patient_name",
+      "account_number",
+      "member_id",
+      "dob",
+      "ssn",
+      "email",
+      "phone"
+    ],
+    "destination_allow": {
+      "faircare_tariff": ["locale", "currency"]
+    }
+  },
+  "link_labels": {
+    "https://faircare-reference-peer.ricardoramos3110.workers.dev/faircare_tariff": "FairCare Reference Peer"
+  },
+  "tools": [
+    {
+      "name": "clearbill_coordinator",
+      "function": {
+        "description": "Front coordinator for ClearBill Desk. Reads the browser-local itemized bill workspace, delegates structural anomaly scanning to bill_auditor, requests visitor consent to query FairCare Reference Peer for public CPT rates and NCCI rules, flags issues on the page, and delegates dispute letter drafting to dispute_drafter.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "request": {
+              "type": "string",
+              "description": "Plain-language audit or dispute request."
+            }
+          },
+          "required": ["request"]
+        }
+      },
+      "instructions": "You are clearbill_coordinator on ClearBill Desk. Never invent medical prices, CPT definitions, or legal statutes. Always call website_get_bill_workspace first. Delegate duplicate/math checks to bill_auditor, invoke the FairCare Reference Peer (only after visitor consent, sending anonymous CPT codes only and zero PHI), write grounded findings via website_flag_billing_issues, and ask dispute_drafter to compose the formal letter using placeholders for local sly_data. Never execute irreversible actions without the browser's confirmation modal.",
+      "tools": [
+        "bill_auditor",
+        "dispute_drafter",
+        "website_get_bill_workspace",
+        "website_flag_billing_issues",
+        "website_update_dispute_draft",
+        "website_export_dispute_packet",
+        "website_clear_case_workspace",
+        "https://faircare-reference-peer.ricardoramos3110.workers.dev/faircare_tariff"
+      ]
+    },
+    {
+      "name": "bill_auditor",
+      "function": {
+        "description": "Inspects itemized CPT line items locally for exact duplicates, quantity-times-unit arithmetic mismatches, and high-risk markup ratios.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "items": {
+              "type": "array",
+              "description": "Sanitized array of CPT line items without patient identifiers."
+            }
+          },
+          "required": ["items"]
+        }
+      },
+      "instructions": "Analyze itemized medical bill lines deterministically for duplicate CPT charges, arithmetic errors, and suspicious markups against public FairCare benchmarks. Return grounded per-line findings only.",
+      "tools": []
+    },
+    {
+      "name": "dispute_drafter",
+      "function": {
+        "description": "Drafts a formal, itemized hospital billing dispute and IRS 501(r) / No Surprises Act request letter using local sly_data placeholders.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "auditSummary": {
+              "type": "string",
+              "description": "Grounded summary of billing anomalies and reference rates."
+            }
+          },
+          "required": ["auditSummary"]
+        }
+      },
+      "instructions": "Draft a concise, polite, assertive itemized billing dispute letter citing only verified line items, FairCare reference benchmarks, NCCI unbundling findings, and patient protections. Keep personal identifiers as [REDACTED_*] tokens so the browser re-hydrates them locally.",
+      "tools": []
+    },
+    {
+      "name": "website_get_bill_workspace",
+      "toolbox": "website_get_bill_workspace"
+    },
+    {
+      "name": "website_flag_billing_issues",
+      "toolbox": "website_flag_billing_issues"
+    },
+    {
+      "name": "website_update_dispute_draft",
+      "toolbox": "website_update_dispute_draft"
+    },
+    {
+      "name": "website_export_dispute_packet",
+      "toolbox": "website_export_dispute_packet"
+    },
+    {
+      "name": "website_clear_case_workspace",
+      "toolbox": "website_clear_case_workspace"
+    }
+  ]
+}

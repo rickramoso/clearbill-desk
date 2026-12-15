@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "networks": {
+    "clearbill_desk": {
+      "faircare_tariff": "https://faircare-reference-peer.ricardoramos3110.workers.dev/faircare_tariff"
+    }
+  }
+}
