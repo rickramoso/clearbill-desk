@@ -152,7 +152,7 @@ export function composeDisputeDraft({ query, workspace, mergedAudit, peerOutcome
       ? `Flagged **${flagged.length} disputable charges** with estimated savings of **$${mergedAudit.potentialSavings.toLocaleString("en-US", { minimumFractionDigits: 2 })}** (FairCare benchmark: $${mergedAudit.totalBenchmark.toLocaleString("en-US", { minimumFractionDigits: 2 })}).`
       : "No billing anomalies or excess markups exceeded thresholds.",
     peerOutcome
-      ? `Benchmarked live against cross-origin peer **FairCare Reference Peer** (${peerOutcome.peerOrigin}) with **zero patient PHI transmitted**.`
+      ? `Benchmarked live across origins via **FairCare Reference Peer** with **zero patient PHI transmitted**.`
       : `Cross-origin peer lookup skipped (${peerError || "not requested"}); local duplicate and arithmetic audit completed.`
   ];
 

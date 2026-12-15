@@ -436,12 +436,31 @@ class ClearBillController {
       tdDesc.appendChild(descText);
 
       if (hasFlags) {
+        const flagLabels = {
+          HIGH_MARKUP: "High markup",
+          DUPLICATE: "Duplicate charge",
+          UNBUNDLED: "NCCI unbundled",
+          ARITHMETIC: "Math error",
+          ISSUE: "Billing note"
+        };
         const flagList = document.createElement("div");
         flagList.className = "flag-list";
         finding.flags.forEach((fl) => {
           const span = document.createElement("span");
           span.className = `flag-tag ${fl.severity}`;
-          span.textContent = `${fl.type}: ${fl.message}`;
+          const kind = document.createElement("span");
+          kind.className = "flag-kind";
+          kind.textContent = flagLabels[fl.type] || String(fl.type || "Review").replace(/_/g, " ");
+          const sep = document.createElement("span");
+          sep.className = "flag-sep";
+          sep.textContent = "·";
+          const msg = document.createElement("span");
+          const cleanMsg = String(fl.message || "")
+            .replace(/^NCCI bundling alert:\s*/i, "")
+            .replace(/^Exact duplicate\s*/i, "Duplicate ")
+            .replace(/\s*\(Routine venipuncture[\s\S]*\)\.?$/i, " (routinely bundled into lab panel).");
+          msg.textContent = cleanMsg;
+          span.append(kind, sep, msg);
           flagList.appendChild(span);
         });
         tdDesc.appendChild(flagList);
@@ -865,6 +884,15 @@ class ClearBillController {
         const q = $("queryInput").value.trim();
         if (q) executeAudit(q);
       }
+    });
+
+    document.querySelectorAll(".prompt-chip").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        const prompt = chip.dataset.prompt || "";
+        if (!prompt) return;
+        $("queryInput").value = prompt;
+        executeAudit(prompt);
+      });
     });
 
     $("rehydrateToggle").addEventListener("change", () => this.renderLetterBox());

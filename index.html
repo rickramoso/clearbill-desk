@@ -200,8 +200,13 @@
             </div>
 
             <div class="ask-row">
-              <input id="queryInput" class="input" placeholder="Try: only check duplicates, explain CPT 36415, or clear workspace" aria-label="Follow-up audit question" />
+              <input id="queryInput" class="input" placeholder="Ask: check duplicates, CPT 36415, or clear workspace" aria-label="Follow-up audit question" />
               <button id="askAgentBtn" class="btn">Ask</button>
+            </div>
+            <div class="quick-prompts" aria-label="Quick agent prompts">
+              <button type="button" class="prompt-chip" data-prompt="Only check duplicates and math locally">Only duplicates</button>
+              <button type="button" class="prompt-chip" data-prompt="Explain NCCI bundling for CPT 36415">Explain CPT 36415</button>
+              <button type="button" class="prompt-chip" data-prompt="Export the dispute packet">Export packet (HITL)</button>
             </div>
 
             <div id="agentSummaryBox" class="summary-box">
