@@ -118,19 +118,110 @@ class ClearBillController {
     };
   }
 
+  _normalizeFlags(rawFlags, fallbackIssue) {
+    const out = [];
+    if (Array.isArray(rawFlags)) {
+      for (const fl of rawFlags) {
+        if (typeof fl === "string" && fl.trim()) {
+          out.push({ type: "ISSUE", severity: "medium", message: fl.trim() });
+        } else if (fl && typeof fl === "object") {
+          const msg = String(fl.message || fl.detail || fl.reason || fl.description || "").trim();
+          const type = String(fl.type || fl.code || "ISSUE").trim();
+          const sev = ["high", "medium", "low"].includes(String(fl.severity || "").toLowerCase())
+            ? String(fl.severity).toLowerCase()
+            : "medium";
+          if (msg || type) {
+            out.push({ type, severity: sev, message: msg || type });
+          }
+        }
+      }
+    } else if (typeof rawFlags === "string" && rawFlags.trim()) {
+      out.push({ type: "ISSUE", severity: "medium", message: rawFlags.trim() });
+    }
+    if (out.length === 0 && typeof fallbackIssue === "string" && fallbackIssue.trim()) {
+      out.push({ type: "ISSUE", severity: "medium", message: fallbackIssue.trim() });
+    }
+    return out;
+  }
+
+  _normalizeAuditFindings(rawFindings) {
+    const list = Array.isArray(rawFindings) ? rawFindings : [];
+    const items = this.state.items || [];
+
+    if (items.length === 0) {
+      return list.map((f) => {
+        const billed = Number(f?.billed ?? 0) || 0;
+        const fairRaw = f?.fairEstimate ?? f?.benchmark ?? f?.referenceRate;
+        const fairEstimate = Number.isFinite(Number(fairRaw)) ? Number(fairRaw) : billed;
+        const lineSavings = Number.isFinite(Number(f?.lineSavings ?? f?.disputable))
+          ? Math.max(0, Number(f.lineSavings ?? f.disputable))
+          : Math.max(0, Number((billed - fairEstimate).toFixed(2)));
+        return {
+          cpt: String(f?.cpt || "00000"),
+          description: String(f?.description || ""),
+          billed,
+          referenceRate: f?.referenceRate !== undefined ? f.referenceRate : (Number.isFinite(Number(fairRaw)) ? Number(fairRaw) : null),
+          fairEstimate,
+          lineSavings,
+          flags: this._normalizeFlags(f?.flags, f?.issue || f?.reason)
+        };
+      });
+    }
+
+    const used = new Set();
+    return items.map((item, idx) => {
+      let match = null;
+      if (list.length === items.length && list[idx] && (!list[idx].cpt || String(list[idx].cpt) === String(item.cpt))) {
+        match = list[idx];
+        used.add(idx);
+      } else {
+        const foundIdx = list.findIndex((f, i) => !used.has(i) && f && String(f.cpt || "").trim() === String(item.cpt).trim());
+        if (foundIdx >= 0) {
+          match = list[foundIdx];
+          used.add(foundIdx);
+        }
+      }
+      const billed = Number(match?.billed ?? item.billed ?? 0) || 0;
+      const fairRaw = match?.fairEstimate ?? match?.benchmark ?? match?.referenceRate;
+      const hasFair = fairRaw !== null && fairRaw !== undefined && Number.isFinite(Number(fairRaw));
+      const flags = this._normalizeFlags(match?.flags, match?.issue || match?.reason);
+      let fairEstimate = hasFair ? Number(fairRaw) : billed;
+      let lineSavings = Number.isFinite(Number(match?.lineSavings ?? match?.disputable))
+        ? Math.max(0, Number(match.lineSavings ?? match.disputable))
+        : Math.max(0, Number((billed - fairEstimate).toFixed(2)));
+      if (!hasFair && lineSavings > 0) {
+        fairEstimate = Math.max(0, Number((billed - lineSavings).toFixed(2)));
+      }
+      return {
+        cpt: String(item.cpt),
+        description: String(item.description || match?.description || ""),
+        billed,
+        referenceRate: match?.referenceRate !== undefined ? match.referenceRate : (hasFair ? Number(fairRaw) : null),
+        fairEstimate,
+        lineSavings,
+        flags
+      };
+    });
+  }
+
   applyAuditFindings({ findings, totalBilled, totalBenchmark, potentialSavings }) {
-    this.state.findings = findings;
+    const normalized = this._normalizeAuditFindings(findings);
+    const computedBilled = Number(normalized.reduce((s, f) => s + Number(f.billed || 0), 0).toFixed(2));
+    const computedBenchmark = Number(normalized.reduce((s, f) => s + Number(f.fairEstimate ?? f.billed ?? 0), 0).toFixed(2));
+    const computedSavings = Number(normalized.reduce((s, f) => s + Number(f.lineSavings || 0), 0).toFixed(2));
+
+    this.state.findings = normalized;
     this.state.excludedIndices.clear();
-    this.state.totalBilled = totalBilled;
-    this.state.totalBenchmark = totalBenchmark;
-    this.state.potentialSavings = potentialSavings;
+    this.state.totalBilled = Number.isFinite(Number(totalBilled)) && Number(totalBilled) > 0 ? Number(totalBilled) : computedBilled;
+    this.state.totalBenchmark = Number.isFinite(Number(totalBenchmark)) ? Number(totalBenchmark) : computedBenchmark;
+    this.state.potentialSavings = Number.isFinite(Number(potentialSavings)) ? Number(potentialSavings) : computedSavings;
     this.renderTable();
     this.renderKPIs();
     this.renderCRUSEChart();
     this.renderPrivacyDiff();
     return {
       ok: true,
-      summary: `Flagged ${findings.filter((f) => f.flags.length > 0).length} lines; potential savings ${fmtMoney(potentialSavings)}.`
+      summary: `Flagged ${normalized.filter((f) => f.flags.length > 0).length} lines; potential savings ${fmtMoney(this.state.potentialSavings)}.`
     };
   }
 

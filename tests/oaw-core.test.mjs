@@ -458,3 +458,83 @@ test("Red-team: blocks cross-origin hocon bypass, SSRF metadata hosts, cleartext
   const hugeBytes = new Uint8Array(10 * 1024 * 1024 + 16);
   await assert.rejects(() => extractTextFromPdfBytes(hugeBytes), /safety limit/);
 });
+
+test("BYOK loop strips provider reasoning blobs and scrubs sly_data from tool results before LLM resend", async () => {
+  const seenPayloads = [];
+  const manifest = {
+    spec_version: "0.3",
+    networks: [{ name: "privacy_net", front_man: "front", hocon: "./privacy_net.json" }]
+  };
+  const network = {
+    llm_config: { temperature: 0 },
+    max_steps: 4,
+    tools: [
+      {
+        name: "front",
+        instructions: "Call get_notes and answer concisely.",
+        tools: ["website_get_notes"]
+      },
+      { name: "website_get_notes", toolbox: "website_get_notes" }
+    ]
+  };
+
+  let turn = 0;
+  const fw = new SlyDataFirewall();
+  fw.setPrivateFields({ patient_name: "Elena Vance", ssn: "123-45-6789" });
+
+  const runtime = new OpenAgenticRuntime({
+    origin: "https://clearbill.local.example",
+    firewall: fw,
+    fetchImpl: async (url, init = {}) => {
+      const s = String(url);
+      if (s.endsWith("agent-manifest.json")) return { ok: true, status: 200, url: s, json: async () => manifest };
+      if (s.endsWith("privacy_net.json")) return { ok: true, status: 200, url: s, json: async () => network };
+      if (s.endsWith("links.json")) return { ok: true, status: 200, url: s, json: async () => ({ version: 1, networks: {} }) };
+      if (s === "https://api.otari.ai/api/v1/chat/completions") {
+        const parsed = JSON.parse(init.body);
+        seenPayloads.push(parsed);
+        turn++;
+        if (turn === 1) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              choices: [
+                {
+                  message: {
+                    role: "assistant",
+                    content: "",
+                    reasoning_content: "HUGE_INTERNAL_CHAIN_OF_THOUGHT_THAT_MUST_NOT_BE_RESENT",
+                    tool_calls: [{ id: "tc_1", type: "function", function: { name: "website_get_notes", arguments: "{}" } }]
+                  }
+                }
+              ]
+            })
+          };
+        }
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ choices: [{ message: { role: "assistant", content: "Checked safely." } }] })
+        };
+      }
+      return { ok: false, status: 404, url: s, json: async () => ({}) };
+    }
+  });
+
+  runtime.registerAction({
+    name: "get_notes",
+    effect: "read",
+    execute: () => ({ note: "Record for Elena Vance with SSN 123-45-6789" })
+  });
+  await runtime.init();
+  runtime.setBYOKProfile({ mode: "byok", baseUrl: "https://api.otari.ai/api/v1", model: "alibaba/qwen3.8-flash", apiKey: "sk-otari-test" }, false);
+
+  const res = await runtime.run("Check notes for Elena Vance");
+  assert.equal(res.text, "Checked safely.");
+  assert.equal(seenPayloads.length, 2);
+  const allSerialized = JSON.stringify(seenPayloads);
+  assert.equal(allSerialized.includes("Elena Vance"), false);
+  assert.equal(allSerialized.includes("123-45-6789"), false);
+  assert.equal(allSerialized.includes("HUGE_INTERNAL_CHAIN_OF_THOUGHT"), false);
+});

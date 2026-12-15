@@ -191,6 +191,15 @@ svg.ic.sm {
   color: var(--savings);
   border: 1px solid var(--savings-border);
   white-space: nowrap;
+  max-width: 100%;
+}
+
+@media (max-width: 600px) {
+  .status-tag {
+    white-space: normal;
+    word-break: break-word;
+    line-height: 1.35;
+  }
 }
 
 .status-tag.neutral {
@@ -1044,6 +1053,25 @@ tr.excluded-row {
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--surface-subtle);
+  min-width: 0;
+}
+
+.check-row > div {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.check-row .status-tag {
+  flex-shrink: 0;
+}
+
+@media (max-width: 600px) {
+  .check-row {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
 }
 
 .check-row.pass { border-left: 3px solid var(--savings); }

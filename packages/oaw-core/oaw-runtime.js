@@ -51,6 +51,7 @@ export class OpenAgenticRuntime {
     this.onActionConfirm = options.onActionConfirm || (async () => false);
 
     // Execution budgets (Spec Section 3.1)
+    this._explicitMaxElapsedMs = options.maxElapsedMs !== undefined;
     this.limits = {
       maxDepth: options.maxDepth ?? 4,
       maxInvocations: options.maxInvocations ?? 24,
@@ -1087,12 +1088,16 @@ export class OpenAgenticRuntime {
         ? `\nAllowed non-sensitive context: ${JSON.stringify(forwardedSlyData)}`
         : "";
 
+    const safeUserInput = this.firewall
+      ? this.firewall.scrubText(String(userInput || "")).sanitized
+      : String(userInput || "");
+
     const messages = [
       {
         role: "system",
         content: `${agentDef.instructions || `You are ${agentDef.name}.`}${slyContextNote}\nFollow your tool schemas strictly. Never invent facts, prices, or tool results. Respect cancelled confirmations.`
       },
-      { role: "user", content: userInput }
+      { role: "user", content: safeUserInput }
     ];
 
     const maxTurns = Math.min(Number(network.max_steps || 8), 10);
@@ -1140,8 +1145,15 @@ export class OpenAgenticRuntime {
         throw new Error("BYOK router returned an empty completion choice.");
       }
 
-      messages.push(msg);
+      const assistantMsg = {
+        role: "assistant",
+        content: typeof msg.content === "string" ? msg.content : ""
+      };
       const toolCalls = Array.isArray(msg.tool_calls) ? msg.tool_calls : [];
+      if (toolCalls.length > 0) {
+        assistantMsg.tool_calls = toolCalls;
+      }
+      messages.push(assistantMsg);
 
       if (toolCalls.length === 0) {
         finalText = typeof msg.content === "string" ? msg.content.trim() : "";
@@ -1169,11 +1181,15 @@ export class OpenAgenticRuntime {
             toolResult = { ok: false, error: err.message };
           }
         }
+        const serializedResult = JSON.stringify(toolResult);
+        const safeToolContent = this.firewall
+          ? this.firewall.scrubText(serializedResult).sanitized
+          : serializedResult;
         messages.push({
           role: "tool",
           tool_call_id: tc.id,
           name: fnName,
-          content: JSON.stringify(toolResult)
+          content: safeToolContent
         });
       }
     }
@@ -1301,8 +1317,11 @@ export class OpenAgenticRuntime {
     if (ctx.remoteCalls > this.limits.maxRemoteCalls) {
       throw new Error(`Remote call budget exceeded (maxRemoteCalls=${this.limits.maxRemoteCalls}).`);
     }
-    if (Date.now() - ctx.startedAt > this.limits.maxElapsedMs) {
-      throw new Error(`Elapsed time budget exceeded (${this.limits.maxElapsedMs}ms).`);
+    const effectiveMaxElapsedMs = this._explicitMaxElapsedMs
+      ? this.limits.maxElapsedMs
+      : (this.byok.mode === "byok" ? Math.max(this.limits.maxElapsedMs, 120000) : this.limits.maxElapsedMs);
+    if (Date.now() - ctx.startedAt > effectiveMaxElapsedMs) {
+      throw new Error(`Elapsed time budget exceeded (${effectiveMaxElapsedMs}ms).`);
     }
   }
 

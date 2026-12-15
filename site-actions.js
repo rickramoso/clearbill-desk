@@ -31,7 +31,32 @@ export function registerActions(actions, controller) {
       type: "object",
       required: ["findings", "totalBilled", "totalBenchmark", "potentialSavings"],
       properties: {
-        findings: { type: "array", description: "Per-line verified findings." },
+        findings: {
+          type: "array",
+          description: "Per-line verified findings (one entry per bill line in order, or matched by CPT code).",
+          items: {
+            type: "object",
+            properties: {
+              cpt: { type: "string" },
+              description: { type: "string" },
+              billed: { type: "number" },
+              referenceRate: { type: ["number", "null"] },
+              fairEstimate: { type: "number" },
+              lineSavings: { type: "number" },
+              flags: {
+                type: "array",
+                items: {
+                  type: "object",
+                  properties: {
+                    type: { type: "string" },
+                    severity: { type: "string", enum: ["high", "medium", "low"] },
+                    message: { type: "string" }
+                  }
+                }
+              }
+            }
+          }
+        },
         totalBilled: { type: "number" },
         totalBenchmark: { type: "number" },
         potentialSavings: { type: "number" }
