@@ -1,7 +1,7 @@
 import { OpenAgenticRuntime } from "./packages/oaw-core/oaw-runtime.js";
 import { SlyDataFirewall } from "./packages/oaw-core/sly-firewall.js";
 import { registerActions } from "./site-actions.js";
-import { registerClearBillLocalExecutors } from "./clearbill-engine.js";
+import { registerClearBillLocalExecutors } from "./clearbill-engine.js?v=3";
 import {
   extractTextFromPdfBytes,
   parseBillText,
