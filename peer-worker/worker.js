@@ -1,5 +1,5 @@
 /**
- * FairCare Reference Peer — Independent Cross-Origin Agentic Website & Public Read-Only MCP Server
+ * FairCare Reference Peer: Independent cross-origin agentic site and public read-only MCP server.
  * Conforms to Open Agentic Web MVP Profile 0.3 (Cognizant AI Lab).
  *
  * Deployed on Cloudflare Workers at:
@@ -390,31 +390,34 @@ function renderHomePage() {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>FairCare Reference Peer — Open Agentic Web CPT &amp; Rights Desk</title>
+  <title>FairCare Reference Peer | Public CPT rates and patient rights</title>
   <style>
-    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; margin: 0; background: #f8fafc; color: #0f172a; line-height: 1.5; }
-    .wrap { max-width: 960px; margin: 0 auto; padding: 28px 20px 56px; }
-    .badge { display: inline-block; background: #e0f2fe; color: #0369a1; border: 1px solid #bae6fd; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
-    h1 { margin: 10px 0 6px; font-size: 26px; letter-spacing: -0.02em; }
-    .muted { color: #475569; margin: 0 0 18px; }
-    .links { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 22px; font-family: ui-monospace, monospace; font-size: 13px; }
-    .links a { color: #0369a1; text-decoration: none; background: #fff; border: 1px solid #cbd5e1; padding: 6px 11px; border-radius: 8px; }
-    .links a:hover { background: #f0f9ff; }
-    .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 18px 20px; margin-bottom: 18px; }
+    @import url("https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap");
+    body { font-family: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; margin: 0; background: #f7f6f2; color: #16181d; line-height: 1.5; font-size: 14px; }
+    .wrap { max-width: 960px; margin: 0 auto; padding: 32px 20px 56px; }
+    .kicker { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: #145374; }
+    h1 { font-family: "Newsreader", Georgia, serif; margin: 6px 0 8px; font-size: 28px; font-weight: 500; letter-spacing: -0.02em; }
+    .muted { color: #555a66; margin: 0 0 18px; }
+    .links { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 22px; font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 12px; }
+    .links a { color: #145374; text-decoration: none; background: #ffffff; border: 1px solid #d5d2c8; padding: 5px 10px; border-radius: 5px; }
+    .links a:hover { background: #eef5f9; }
+    .card { background: #ffffff; border: 1px solid #e3e0d8; border-radius: 8px; padding: 18px 20px; margin-bottom: 16px; }
+    h2 { margin: 0 0 6px; font-size: 15px; font-weight: 600; }
     table { width: 100%; border-collapse: collapse; font-size: 13px; }
-    th, td { padding: 8px 10px; border-bottom: 1px solid #e2e8f0; text-align: left; }
-    th { background: #f1f5f9; font-size: 11px; text-transform: uppercase; color: #475569; }
-    .mono { font-family: ui-monospace, monospace; font-weight: 600; }
-    .num { text-align: right; font-family: ui-monospace, monospace; }
-    button { background: #0369a1; color: #fff; border: none; padding: 9px 14px; border-radius: 8px; font-weight: 600; cursor: pointer; }
-    pre { background: #0f172a; color: #e2e8f0; padding: 14px; border-radius: 8px; overflow-x: auto; font-size: 12px; }
+    th, td { padding: 8px 10px; border-bottom: 1px solid #e3e0d8; text-align: left; }
+    th { background: #faf9f6; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: #656a75; }
+    .mono { font-family: "IBM Plex Mono", ui-monospace, monospace; font-weight: 600; }
+    .num { text-align: right; font-family: "IBM Plex Mono", ui-monospace, monospace; }
+    button { background: #145374; color: #ffffff; border: none; padding: 8px 14px; border-radius: 6px; font-family: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+    button:hover { background: #0f3f59; }
+    pre { background: #16181d; color: #e7e5df; padding: 14px; border-radius: 6px; overflow-x: auto; font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 12px; margin-bottom: 0; }
   </style>
 </head>
 <body>
   <div class="wrap">
-    <span class="badge">Open Agentic Web MVP 0.3 • Independent Cross-Origin Peer + Public MCP</span>
+    <div class="kicker">Open Agentic Web MVP 0.3 | Cross-origin peer and public MCP</div>
     <h1>FairCare Reference Peer</h1>
-    <p class="muted">Public, zero-PHI medical CPT benchmark &amp; patient billing rights peer node. Designed to be loaded and executed locally by caller sites like <a href="https://clearbill-desk.ricardoramos3110.workers.dev/">ClearBill Desk</a> over CORS.</p>
+    <p class="muted">Public, read-only medical CPT benchmark and patient billing rights node. Caller sites such as <a href="https://clearbill-desk.ricardoramos3110.workers.dev/">ClearBill Desk</a> fetch this manifest over CORS without sending patient identifiers.</p>
 
     <div class="links">
       <a href="/agent-manifest.json">agent-manifest.json</a>
@@ -425,16 +428,16 @@ function renderHomePage() {
     </div>
 
     <div class="card">
-      <h2 style="margin-top:0; font-size:16px;">Live Public MCP Test (POST /mcp)</h2>
-      <p class="muted">Test JSON-RPC 2.0 <code>tools/call</code> (<code>lookup_cpt_rate</code>) directly from your browser.</p>
-      <button id="testBtn">Run Live MCP Lookup (99284, 70450, 93000, 36415)</button>
-      <pre id="out">Click the button above to invoke POST /mcp...</pre>
+      <h2>Live public MCP test (POST /mcp)</h2>
+      <p class="muted">Call JSON-RPC 2.0 <code>tools/call</code> (<code>lookup_cpt_rate</code>) directly from this browser.</p>
+      <button id="testBtn">Run MCP lookup (99284, 70450, 93000, 36415)</button>
+      <pre id="out">Select the button above to call POST /mcp.</pre>
     </div>
 
     <div class="card">
-      <h2 style="margin-top:0; font-size:16px;">Public CPT Reference Table (USD)</h2>
+      <h2>Public CPT reference table (USD)</h2>
       <table>
-        <thead><tr><th>CPT</th><th>Service</th><th>Category</th><th class="num">Medicare Est.</th><th class="num">FairCare Ref</th></tr></thead>
+        <thead><tr><th>CPT</th><th>Service</th><th>Category</th><th class="num">Medicare est.</th><th class="num">FairCare ref</th></tr></thead>
         <tbody>${rows}</tbody>
       </table>
     </div>

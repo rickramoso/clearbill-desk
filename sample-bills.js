@@ -1,13 +1,13 @@
 /**
- * sample-bills.js — Realistic fictional medical statements for zero-friction demo & testing.
- * Contains deliberate billing traps (duplicate CPT, NCCI unbundling, arithmetic mismatch,
- * and 3x-6x CMS markups) plus fictional patient PII/PHI to demonstrate the sly_data firewall.
+ * sample-bills.js: Fictional medical statements for demo and testing.
+ * Includes duplicate CPT codes, NCCI unbundling, arithmetic errors,
+ * and high markups, plus fictional patient fields for the sly_data firewall.
  */
 
 export const SAMPLE_BILLS = {
   er_chest_pain: {
     id: "er_chest_pain",
-    label: "ER Visit — Chest Pain ($8,420)",
+    label: "ER chest pain ($8,420)",
     providerName: "Harborview Regional Medical Center",
     facilityType: "Hospital Emergency Department",
     serviceDate: "2026-11-18",
@@ -34,7 +34,7 @@ export const SAMPLE_BILLS = {
   },
   outpatient_mri: {
     id: "outpatient_mri",
-    label: "Knee MRI & Ortho ($4,185)",
+    label: "Knee MRI and ortho ($4,185)",
     providerName: "Summit Diagnostics & Orthopedic Pavilion",
     facilityType: "Hospital Outpatient Imaging",
     serviceDate: "2026-11-29",
@@ -58,7 +58,7 @@ export const SAMPLE_BILLS = {
   },
   urgent_care_labs: {
     id: "urgent_care_labs",
-    label: "Urgent Care & Labs ($1,940)",
+    label: "Urgent care and labs ($1,940)",
     providerName: "MetroCare Urgent Clinic",
     facilityType: "Urgent Care Clinic",
     serviceDate: "2026-12-04",

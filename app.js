@@ -9,7 +9,7 @@ const $ = (id) => document.getElementById(id);
 const fmtMoney = (n) =>
   typeof n === "number" && !Number.isNaN(n)
     ? `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-    : "—";
+    : "--";
 
 class ClearBillController {
   constructor() {
@@ -204,7 +204,7 @@ class ClearBillController {
     this.state.totalBenchmark = null;
     this.state.potentialSavings = null;
     this.state.letterTemplate = "";
-    this.state.summary = `Loaded **${sample.label}**. Click **Run Multi-Agent Audit** to inspect duplicates locally and query FairCare Reference Peer across origins.`;
+    this.state.summary = `Loaded **${sample.label}**. Select **Run audit** to check duplicates locally and request consent to query FairCare Reference Peer.`;
 
     this.resetPipeline();
     this.firewall.clear();
@@ -260,7 +260,7 @@ class ClearBillController {
   renderKPIs() {
     const billed = this.state.items.reduce((acc, it) => acc + Number(it.billed || 0), 0);
     $("kpiBilled").textContent = fmtMoney(billed);
-    $("kpiLineCount").textContent = `${this.state.items.length} CPT line items`;
+    $("kpiLineCount").textContent = `${this.state.items.length} CPT lines`;
 
     const pctEl = $("kpiSavingsPct");
     if (this.state.totalBenchmark !== null) {
@@ -276,11 +276,11 @@ class ClearBillController {
       ).length;
       $("kpiFlagCount").textContent = `${activeFlags} active disputed line${activeFlags === 1 ? "" : "s"}`;
     } else {
-      $("kpiBenchmark").textContent = "—";
-      $("kpiPeerStatus").textContent = "Awaiting cross-origin peer audit";
-      $("kpiSavings").textContent = "—";
+      $("kpiBenchmark").textContent = "--";
+      $("kpiPeerStatus").textContent = "Run audit to fetch rates";
+      $("kpiSavings").textContent = "--";
       pctEl.style.display = "none";
-      $("kpiFlagCount").textContent = "Duplicates, unbundling & markups";
+      $("kpiFlagCount").textContent = "Duplicates, unbundling, and markups";
     }
 
     const privateKeys = Object.keys(this.firewall.getPrivateSnapshot()).filter(
@@ -359,16 +359,16 @@ class ClearBillController {
 
       const tdRef = document.createElement("td");
       tdRef.className = "num";
-      tdRef.textContent = finding && finding.referenceRate !== null ? fmtMoney(finding.fairEstimate) : "—";
+      tdRef.textContent = finding && finding.referenceRate !== null ? fmtMoney(finding.fairEstimate) : "--";
 
       const tdSave = document.createElement("td");
       tdSave.className = "num";
       if (finding && finding.lineSavings > 0 && !excluded) {
-        tdSave.style.color = "#047857";
-        tdSave.style.fontWeight = "700";
+        tdSave.style.color = "#0d6846";
+        tdSave.style.fontWeight = "600";
         tdSave.textContent = `-${fmtMoney(finding.lineSavings)}`;
       } else {
-        tdSave.textContent = "—";
+        tdSave.textContent = "--";
       }
 
       tr.append(tdCheck, tdCpt, tdDesc, tdQty, tdBilled, tdRef, tdSave);
@@ -384,7 +384,7 @@ class ClearBillController {
       $("chartBadge").textContent = "Ready";
       const p = document.createElement("p");
       p.className = "muted";
-      p.textContent = "Run the multi-agent audit to render the live line-by-line rate comparison.";
+      p.textContent = "Run the audit to compare each CPT line against public reference rates.";
       chart.appendChild(p);
       return;
     }
@@ -419,7 +419,7 @@ class ClearBillController {
       const vals = document.createElement("div");
       vals.className = "num";
       vals.style.fontSize = "11px";
-      vals.textContent = `${fmtMoney(f.billed)} → ${fmtMoney(f.fairEstimate)}`;
+      vals.textContent = `${fmtMoney(f.billed)} vs. ${fmtMoney(f.fairEstimate)}`;
 
       row.append(code, track, vals);
       chart.appendChild(row);
@@ -470,7 +470,7 @@ class ClearBillController {
     left.textContent = `${ev.agent} [${ev.status}]`;
 
     const right = document.createElement("span");
-    right.className = "pill neutral";
+    right.className = "status-tag neutral";
     right.textContent = ev.origin || this.runtime.origin;
 
     top.append(left, right);
@@ -677,36 +677,28 @@ class ClearBillController {
 
     const executeAudit = async (queryText) => {
       const runBtn = $("runAuditBtn");
-      const heroBtn = $("heroRunBtn");
       const runLbl = runBtn.querySelector(".btn-label") || runBtn;
-      const heroLbl = heroBtn.querySelector(".btn-label") || heroBtn;
       runBtn.disabled = true;
-      heroBtn.disabled = true;
-      runLbl.textContent = "Running Multi-Agent Pipeline...";
-      heroLbl.textContent = "Auditing...";
+      runLbl.textContent = "Running audit...";
       this.resetPipeline();
       $("traceList").innerHTML = "";
       try {
         await this.runtime.run(queryText);
         this.renderPrivacyDiff();
-        this.showToast("Multi-agent audit complete.");
+        this.showToast("Audit complete.");
       } catch (err) {
         this.renderSummary(`Audit error: ${err.message}`);
         this.showToast(`Error: ${err.message}`);
       } finally {
         runBtn.disabled = false;
-        heroBtn.disabled = false;
-        runLbl.textContent = "Run Full Multi-Agent Audit & Peer Benchmark";
-        heroLbl.textContent = "Run Multi-Agent Audit";
+        runLbl.textContent = "Run audit";
       }
     };
 
     const runDefaultAudit = () =>
       executeAudit("Run a full audit on this bill, benchmark CPT codes via FairCare Reference Peer, and draft a formal dispute letter.");
 
-    $("runAuditBtn").addEventListener("click", runDefaultAudit);
-    $("heroRunBtn").addEventListener("click", () => {
-      // Ensure Bill Audit Desk tab is active if triggered from another tab
+    $("runAuditBtn").addEventListener("click", () => {
       document.querySelector('.nav-tab[data-tab="desk"]')?.click();
       runDefaultAudit();
     });
@@ -794,8 +786,8 @@ class ClearBillController {
     $("byokModel").value = p.model;
     $("byokApiKey").value = p.apiKey;
     const isByok = p.mode === "byok" && Boolean(p.apiKey);
-    $("runtimeModePill").textContent = isByok ? `BYOK: ${p.model}` : "Zero-Key Local";
-    $("byokSummaryTag").textContent = isByok ? `BYOK Active (${p.model})` : "Zero-Key Active";
+    $("runtimeModePill").textContent = isByok ? `BYOK: ${p.model}` : "Zero-key local";
+    $("byokSummaryTag").textContent = isByok ? `BYOK active (${p.model})` : "Zero-key active";
   }
 
   bindConformanceLab() {
@@ -807,7 +799,7 @@ class ClearBillController {
 
       const header = document.createElement("div");
       header.className = "summary-box";
-      header.innerHTML = `<strong>${report.passed} / ${report.total} MVP Profile 0.3 Checks Passed</strong> — Verified live inside the browser runtime.`;
+      header.innerHTML = `<strong>${report.passed} / ${report.total} MVP 0.3 checks passed.</strong> Verified live in this browser runtime.`;
       box.appendChild(header);
 
       report.checks.forEach((c) => {
@@ -816,8 +808,8 @@ class ClearBillController {
 
         const info = document.createElement("div");
         const title = document.createElement("div");
-        title.style.fontWeight = "700";
-        title.textContent = `${c.id} · ${c.name}`;
+        title.style.fontWeight = "600";
+        title.textContent = `${c.id}. ${c.name}`;
         const ev = document.createElement("div");
         ev.className = "muted mono";
         ev.style.fontSize = "11px";
@@ -826,7 +818,7 @@ class ClearBillController {
         info.append(title, ev);
 
         const badge = document.createElement("span");
-        badge.className = `pill ${c.passed ? "ok" : "danger"}`;
+        badge.className = `status-tag ${c.passed ? "" : "danger"}`;
         badge.textContent = c.passed ? "PASS" : "FAIL";
 
         row.append(info, badge);
@@ -865,17 +857,17 @@ class ClearBillController {
 
         const pill = document.createElement("span");
         const allOk = mCheck.valid && (!netSummary || netSummary.valid);
-        pill.className = `pill ${allOk ? "ok" : "danger"}`;
+        pill.className = `status-tag ${allOk ? "" : "danger"}`;
         pill.textContent = allOk
-          ? `CONFORMING OAW MVP 0.3 (${manifest.networks?.[0]?.name || "ok"})`
-          : `NON-CONFORMING (${mCheck.errors.length} errors)`;
+          ? `Conforming OAW MVP 0.3 (${manifest.networks?.[0]?.name || "ok"})`
+          : `Non-conforming (${mCheck.errors.length} errors)`;
         badge.appendChild(pill);
 
         out.textContent = JSON.stringify({ manifestValidation: mCheck, networkValidation: netSummary, manifest }, null, 2);
       } catch (err) {
         const pill = document.createElement("span");
-        pill.className = "pill danger";
-        pill.textContent = `FETCH / CORS ERROR`;
+        pill.className = "status-tag danger";
+        pill.textContent = "Fetch or CORS error";
         badge.appendChild(pill);
         out.textContent = `Error: ${err.message}`;
       }

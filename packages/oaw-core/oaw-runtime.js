@@ -1,5 +1,5 @@
 /**
- * oaw-runtime.js — Open Agentic Web MVP Profile 0.3 Browser Runtime
+ * oaw-runtime.js: Open Agentic Web MVP Profile 0.3 browser runtime.
  *
  * Implements:
  * - Tenet 1: Neuro SAN HOCON-JSON manifest, network & links.json loading + strict validation
@@ -890,7 +890,7 @@ export class OpenAgenticRuntime {
 
     const bulletLines = flagged.map((f) => {
       const reasons = f.flags.map((fl) => `[${fl.type}] ${fl.message}`).join(" ");
-      return `- CPT ${f.cpt} (${f.description}): Billed $${f.billed.toFixed(2)} -> FairCare Reference $${f.fairEstimate.toFixed(2)} (Disputed: $${f.lineSavings.toFixed(2)}). ${reasons}`;
+      return `- CPT ${f.cpt} (${f.description}): billed $${f.billed.toFixed(2)}, FairCare reference $${f.fairEstimate.toFixed(2)}, disputed $${f.lineSavings.toFixed(2)}. ${reasons}`;
     });
 
     const rightsLines = (mergedAudit.rights?.protections || []).map((p) => `- ${p.title}: ${p.detail}`);
@@ -902,11 +902,11 @@ export class OpenAgenticRuntime {
       `Account #: [REDACTED_ACCOUNT_NUMBER] | Insurance Member ID: [REDACTED_MEMBER_ID]`,
       `Service Date: ${workspace.serviceDate || "See statement"}`,
       ``,
-      `Subject: Formal Request for Itemized Audit, Error Removal, and Fair-Rate Adjustment`,
+      `Subject: Itemized billing audit, error removal, and rate adjustment request`,
       ``,
       `Dear Billing Department,`,
       ``,
-      `I am writing to formally dispute charges on my recent statement totaling $${mergedAudit.totalBilled.toFixed(2)}. An independent line-by-line review against public CMS/Medicare reference rates and NCCI bundling guidelines identified $${mergedAudit.potentialSavings.toFixed(2)} in duplicate, unbundled, or excessively marked-up charges:`,
+      `I am disputing charges on my recent statement totaling $${mergedAudit.totalBilled.toFixed(2)}. A line-by-line review against public Medicare reference rates and NCCI bundling rules found $${mergedAudit.potentialSavings.toFixed(2)} in duplicate, unbundled, or high-markup charges:`,
       ``,
       ...(bulletLines.length ? bulletLines : ["- Requesting complete CPT/HCPCS itemized breakdown and Medical Record review."]),
       ``,
