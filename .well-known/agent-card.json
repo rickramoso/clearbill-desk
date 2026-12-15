@@ -1,7 +1,7 @@
 {
   "name": "ClearBill Desk",
   "description": "Privacy-first browser-native multi-agent medical bill auditor and dispute studio conforming to Open Agentic Web MVP Profile 0.3.",
-  "url": "https://rickramoso.github.io/clearbill-desk/",
+  "url": "https://clearbill-desk.ricardoramos3110.workers.dev/",
   "version": "1.0.0",
   "protocolVersion": "0.3.0",
   "capabilities": {

@@ -2,7 +2,7 @@
 
 **Privacy-first browser-native multi-agent medical bill auditor & dispute studio built on Open Agentic Web MVP Profile 0.3.**
 
-- **Primary Agentic Website (Origin 1 — GitHub Pages):** https://rickramoso.github.io/clearbill-desk/
+- **Primary Agentic Website (Origin 1 — Cloudflare Edge):** https://clearbill-desk.ricardoramos3110.workers.dev/
 - **Independent Cross-Origin Peer + Public Read-Only MCP Server (Origin 2 — Cloudflare Workers):** https://faircare-reference-peer.ricardoramos3110.workers.dev/
 - **Reusable Open-Source Package:** [`packages/oaw-core/`](./packages/oaw-core/) (zero-dependency MVP 0.3 validator, `sly_data` PII firewall & browser runtime)
 
@@ -23,7 +23,7 @@ Over 80% of itemized hospital and clinic bills contain duplicate CPT charges, NC
 ## Architecture
 
 ```
-Browser Tab (Origin 1: https://rickramoso.github.io/clearbill-desk/)
+Browser Tab (Origin 1: https://clearbill-desk.ricardoramos3110.workers.dev/)
 ├── clearbill_coordinator (front_man)
 │   ├── website_get_bill_workspace        [read]
 │   ├── bill_auditor                      [internal agent: duplicates, math, CPT scan]

@@ -414,7 +414,7 @@ function renderHomePage() {
   <div class="wrap">
     <span class="badge">Open Agentic Web MVP 0.3 • Independent Cross-Origin Peer + Public MCP</span>
     <h1>FairCare Reference Peer</h1>
-    <p class="muted">Public, zero-PHI medical CPT benchmark &amp; patient billing rights peer node. Designed to be loaded and executed locally by caller sites like <a href="https://rickramoso.github.io/clearbill-desk/">ClearBill Desk</a> over CORS.</p>
+    <p class="muted">Public, zero-PHI medical CPT benchmark &amp; patient billing rights peer node. Designed to be loaded and executed locally by caller sites like <a href="https://clearbill-desk.ricardoramos3110.workers.dev/">ClearBill Desk</a> over CORS.</p>
 
     <div class="links">
       <a href="/agent-manifest.json">agent-manifest.json</a>
