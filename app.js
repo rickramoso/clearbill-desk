@@ -678,10 +678,12 @@ class ClearBillController {
     const executeAudit = async (queryText) => {
       const runBtn = $("runAuditBtn");
       const heroBtn = $("heroRunBtn");
+      const runLbl = runBtn.querySelector(".btn-label") || runBtn;
+      const heroLbl = heroBtn.querySelector(".btn-label") || heroBtn;
       runBtn.disabled = true;
       heroBtn.disabled = true;
-      runBtn.textContent = "Running Multi-Agent Pipeline...";
-      heroBtn.textContent = "Auditing...";
+      runLbl.textContent = "Running Multi-Agent Pipeline...";
+      heroLbl.textContent = "Auditing...";
       this.resetPipeline();
       $("traceList").innerHTML = "";
       try {
@@ -694,8 +696,8 @@ class ClearBillController {
       } finally {
         runBtn.disabled = false;
         heroBtn.disabled = false;
-        runBtn.textContent = "Run Full Multi-Agent Audit & Peer Benchmark";
-        heroBtn.textContent = "Run Multi-Agent Audit";
+        runLbl.textContent = "Run Full Multi-Agent Audit & Peer Benchmark";
+        heroLbl.textContent = "Run Multi-Agent Audit";
       }
     };
 
