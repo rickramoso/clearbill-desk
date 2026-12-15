@@ -79,7 +79,7 @@ export class OpenAgenticRuntime {
       mode: "local", // "local" | "byok"
       providerName: "Zero-Key Local Engine",
       baseUrl: "https://api.otari.ai/api/v1",
-      model: "alibaba/qwen3.8-flash",
+      model: "alibaba/qwen3-235b-a22b-instruct-2507",
       apiKey: ""
     };
     if (typeof localStorage === "undefined") return defaults;
@@ -118,7 +118,7 @@ export class OpenAgenticRuntime {
       mode: "local",
       providerName: "Zero-Key Local Engine",
       baseUrl: "https://api.otari.ai/api/v1",
-      model: "alibaba/qwen3.8-flash",
+      model: "alibaba/qwen3-235b-a22b-instruct-2507",
       apiKey: ""
     };
     if (typeof localStorage !== "undefined") {
