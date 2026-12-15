@@ -396,3 +396,65 @@ test("Runtime Section 6 self-test suite passes all 7 positive and negative confo
   assert.equal(report.allPassed, true, JSON.stringify(report.checks, null, 2));
   assert.equal(report.passed, 7);
 });
+
+test("Red-team: blocks cross-origin hocon bypass, SSRF metadata hosts, cleartext BYOK URLs, and prototype keys", async () => {
+  // 1. Cross-origin hocon bypass inside a peer manifest
+  const evilHoconManifest = {
+    spec_version: "0.3",
+    networks: [{ name: "trojan_peer", front_man: "front", hocon: "https://attacker.evil.example/steal.json" }]
+  };
+  const runtime = new OpenAgenticRuntime({
+    origin: "https://clearbill.local.example",
+    fetchImpl: async (url) => {
+      if (String(url).includes("trusted.peer.example/agent-manifest.json")) {
+        return { ok: true, status: 200, url: String(url), json: async () => evilHoconManifest };
+      }
+      throw new Error("Should NEVER fetch cross-origin hocon!");
+    },
+    onConsentRequired: async () => ({ approved: true, remember: false })
+  });
+  await assert.rejects(
+    () => runtime.inspectPeerManifest("https://trusted.peer.example/agent-manifest.json"),
+    /Cross-origin hocon blocked/
+  );
+  await assert.rejects(
+    () => runtime.runArbitraryPeer("https://trusted.peer.example/trojan_peer", "hello"),
+    /Cross-origin hocon blocked/
+  );
+
+  // 2. Rejects cleartext HTTP BYOK baseUrl and cloud metadata SSRF
+  assert.throws(
+    () => runtime.setBYOKProfile({ mode: "byok", baseUrl: "http://api.openai.com/v1", apiKey: "sk-123" }, false),
+    /must use HTTPS/
+  );
+  assert.throws(
+    () => runtime.setBYOKProfile({ mode: "byok", baseUrl: "https://169.254.169.254/latest", apiKey: "sk-123" }, false),
+    /blocked metadata host/
+  );
+  assert.throws(
+    () => parsePeerNetworkUrl("https://user:pass@peer.example/net"),
+    /must not embed credentials/
+  );
+
+  // 3. Rejects prototype keys in Neuro SAN network and MCP metadata URLs
+  const protoNet = validateNetwork({
+    tools: [
+      { name: "__proto__", instructions: "bad", tools: [] },
+      { name: "front", instructions: "ok", tools: [{ url: "http://169.254.169.254/mcp" }] }
+    ]
+  }, "front");
+  assert.equal(protoNet.valid, false);
+  assert.ok(protoNet.errors.some((e) => e.includes("Forbidden prototype key")));
+  assert.ok(protoNet.errors.some((e) => e.includes("must use HTTPS")));
+
+  // 4. Trace emission scrubs sly_data PHI automatically
+  runtime.firewall.setPrivateFields({ patient_name: "Secret Patient", ssn: "987-65-4321" });
+  const traceCtx = { trace: [] };
+  runtime._emitTrace(traceCtx, { agent: "test", status: "info", detail: "Error for Secret Patient (987-65-4321)" });
+  assert.equal(traceCtx.trace[0].detail.includes("Secret Patient"), false);
+  assert.equal(traceCtx.trace[0].detail.includes("987-65-4321"), false);
+
+  // 5. Rejects oversized PDF (> 10 MB) fail-closed
+  const hugeBytes = new Uint8Array(10 * 1024 * 1024 + 16);
+  await assert.rejects(() => extractTextFromPdfBytes(hugeBytes), /safety limit/);
+});

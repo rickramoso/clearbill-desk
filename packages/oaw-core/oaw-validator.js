@@ -5,6 +5,29 @@
  */
 
 export const SUPPORTED_EFFECTS = new Set(["read", "write", "irreversible"]);
+const FORBIDDEN_KEYS = new Set(["__proto__", "prototype", "constructor"]);
+const BLOCKED_METADATA_HOSTS = new Set(["169.254.169.254", "metadata.google.internal", "metadata.goog"]);
+
+export function assertSafeHttpUrl(rawUrl, baseHref = "https://localhost/", label = "URL") {
+  let url;
+  try {
+    url = new URL(rawUrl, baseHref);
+  } catch {
+    throw new Error(`Invalid ${label}: ${rawUrl}`);
+  }
+  const host = url.hostname.toLowerCase();
+  const isLoopback = host === "127.0.0.1" || host === "localhost" || host === "[::1]";
+  if (url.protocol !== "https:" && !(url.protocol === "http:" && isLoopback)) {
+    throw new Error(`${label} must use HTTPS (got ${url.protocol}).`);
+  }
+  if (url.username || url.password) {
+    throw new Error(`${label} must not embed credentials.`);
+  }
+  if (BLOCKED_METADATA_HOSTS.has(host)) {
+    throw new Error(`${label} targets a blocked metadata host '${host}'.`);
+  }
+  return url;
+}
 
 export function validateManifest(manifest) {
   const errors = [];
@@ -86,6 +109,10 @@ export function validateNetwork(network, expectedFrontMan = null) {
       errors.push(`tools[${i}].name must be a non-empty string.`);
       continue;
     }
+    if (FORBIDDEN_KEYS.has(entry.name)) {
+      errors.push(`Forbidden prototype key '${entry.name}' used as agent/tool name.`);
+      continue;
+    }
     if (byName.has(entry.name)) {
       errors.push(`Duplicate agent/tool name '${entry.name}'.`);
       continue;
@@ -125,8 +152,14 @@ export function validateNetwork(network, expectedFrontMan = null) {
           }
         }
       } else if (ref && typeof ref === "object") {
-        if (typeof ref.url !== "string" || !/^https?:\/\//i.test(ref.url)) {
-          errors.push(`MCP tool reference in '${name}' must include a valid http(s) 'url'.`);
+        if (typeof ref.url !== "string") {
+          errors.push(`MCP tool reference in '${name}' must include a valid https 'url'.`);
+        } else {
+          try {
+            assertSafeHttpUrl(ref.url, "https://localhost/", `MCP URL in '${name}'`);
+          } catch (err) {
+            errors.push(err.message);
+          }
         }
         if (ref.tools && !Array.isArray(ref.tools)) {
           errors.push(`MCP tool allowlist in '${name}' must be an array of strings.`);
@@ -213,16 +246,7 @@ export function validateActionArgs(schema, args) {
  * Example: https://peer.example/agents/transit -> base https://peer.example/agents/, networkName "transit"
  */
 export function parsePeerNetworkUrl(rawUrl, baseHref = "https://localhost/") {
-  let url;
-  try {
-    url = new URL(rawUrl, baseHref);
-  } catch {
-    throw new Error(`Invalid peer network URL: ${rawUrl}`);
-  }
-  const isLoopback = ["127.0.0.1", "localhost", "[::1]"].includes(url.hostname);
-  if (url.protocol !== "https:" && !(url.protocol === "http:" && isLoopback)) {
-    throw new Error(`Peer network URL must use HTTPS (got ${url.protocol}).`);
-  }
+  const url = assertSafeHttpUrl(rawUrl, baseHref, "Peer network URL");
   const cleanPath = url.pathname.replace(/\/+$/, "");
   const segments = cleanPath.split("/").filter(Boolean);
   if (segments.length === 0) {

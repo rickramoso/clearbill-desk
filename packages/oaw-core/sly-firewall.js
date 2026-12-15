@@ -7,8 +7,12 @@
  *   non-sensitive keys bound to a specific destination network identity may pass.
  */
 
+const FORBIDDEN_VAULT_KEYS = new Set(["__proto__", "prototype", "constructor"]);
+
 const PII_PATTERNS = [
-  { key: "ssn", label: "[REDACTED_SSN]", regex: /\b(\d{3}-\d{2}-\d{4})\b/g },
+  { key: "ssn", label: "[REDACTED_SSN]", regex: /\b(\d{3}[-\s]\d{2}[-\s]\d{4})\b/g },
+  { key: "ssn", label: "[REDACTED_SSN]", regex: /\b(?:SSN|Social\s+Security(?:\s+#)?)\s*[:#-]?\s*(\d{9})\b/gi },
+  { key: "card_number", label: "[REDACTED_CARD]", regex: /\b(?:\d{4}[-\s]?){3}\d{4}\b/g },
   { key: "email", label: "[REDACTED_EMAIL]", regex: /\b([A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,})\b/gi },
   { key: "phone", label: "[REDACTED_PHONE]", regex: /((?:\+?1[-.\s]?)?\(?\d{3}\)?[-.\s]\d{3}[-.\s]\d{4})\b/g },
   { key: "dob", label: "[REDACTED_DOB]", regex: /\b(?:DOB|Date of Birth|Birthdate)\s*[:#-]?\s*(\d{1,4}[/-]\d{1,2}[/-]\d{1,4})\b/gi },
@@ -19,12 +23,15 @@ const PII_PATTERNS = [
 
 export class SlyDataFirewall {
   constructor(initialSlyData = {}) {
-    this._vault = { ...initialSlyData };
+    this._vault = Object.create(null);
     this._auditLog = [];
+    this.setPrivateFields(initialSlyData);
   }
 
   setPrivateFields(fields = {}) {
+    if (!fields || typeof fields !== "object") return;
     for (const [k, v] of Object.entries(fields)) {
+      if (FORBIDDEN_VAULT_KEYS.has(k)) continue;
       if (v !== undefined && v !== null && String(v).trim() !== "") {
         this._vault[k] = String(v).trim();
       }
@@ -32,11 +39,11 @@ export class SlyDataFirewall {
   }
 
   getPrivateSnapshot() {
-    return { ...this._vault };
+    return Object.assign({}, this._vault);
   }
 
   clear() {
-    this._vault = {};
+    this._vault = Object.create(null);
     this._auditLog = [];
   }
 
@@ -88,7 +95,18 @@ export class SlyDataFirewall {
   filterForDestination(destinationNetwork, destinationAllowList = []) {
     const allowedSet = new Set(Array.isArray(destinationAllowList) ? destinationAllowList : []);
     // Hard safety guard: never allow known credential/PHI keys even if misconfigured
-    const neverForward = new Set(["api_key", "authorization", "ssn", "patient_name", "member_id", "account_number", "dob", "email", "phone"]);
+    const neverForward = new Set([
+      "api_key",
+      "authorization",
+      "ssn",
+      "card_number",
+      "patient_name",
+      "member_id",
+      "account_number",
+      "dob",
+      "email",
+      "phone"
+    ]);
 
     const forwarded = {};
     const blocked = [];

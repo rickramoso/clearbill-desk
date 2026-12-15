@@ -17,6 +17,7 @@ import {
   validateNetwork,
   validateActionArgs,
   parsePeerNetworkUrl,
+  assertSafeHttpUrl,
   SUPPORTED_EFFECTS
 } from "./oaw-validator.js";
 import { SlyDataFirewall } from "./sly-firewall.js";
@@ -92,10 +93,14 @@ export class OpenAgenticRuntime {
   }
 
   setBYOKProfile(profile, persist = true) {
+    const candidateBase = (profile.baseUrl || this.byok.baseUrl || "").replace(/\/+$/, "");
+    if (candidateBase) {
+      assertSafeHttpUrl(candidateBase, "https://localhost/", "BYOK router baseUrl");
+    }
     this.byok = {
       ...this.byok,
       ...profile,
-      baseUrl: (profile.baseUrl || this.byok.baseUrl || "").replace(/\/+$/, ""),
+      baseUrl: candidateBase,
       apiKey: profile.apiKey !== undefined ? String(profile.apiKey).trim() : this.byok.apiKey
     };
     if (persist && typeof localStorage !== "undefined") {
@@ -232,7 +237,8 @@ export class OpenAgenticRuntime {
     preview,
     destinationNetwork,
     forceAsk = false,
-    bypassClosedPolicy = false
+    bypassClosedPolicy = false,
+    ctx = null
   }) {
     const policyCheck = this.checkOriginPolicy(targetOrigin, { bypassClosedPolicy });
     if (!policyCheck.allowed) {
@@ -247,7 +253,9 @@ export class OpenAgenticRuntime {
     }
 
     if (targetOrigin === this.origin) return true;
-    if (!forceAsk && this.approvedOrigins.has(targetOrigin)) return true;
+    if (!forceAsk && (this.approvedOrigins.has(targetOrigin) || ctx?.runApprovedOrigins?.has(targetOrigin))) {
+      return true;
+    }
 
     const decision = await this.onConsentRequired({
       origin: targetOrigin,
@@ -270,6 +278,9 @@ export class OpenAgenticRuntime {
     }
     if (decision.remember) {
       this.approvedOrigins.add(targetOrigin);
+    } else if (ctx) {
+      if (!ctx.runApprovedOrigins) ctx.runApprovedOrigins = new Set();
+      ctx.runApprovedOrigins.add(targetOrigin);
     }
     return true;
   }
@@ -278,15 +289,17 @@ export class OpenAgenticRuntime {
    * Fetch a cross-origin public artifact with no credentials and redirect-origin verification.
    */
   async safeCrossOriginFetch(url, options = {}, { bypassClosedPolicy = false } = {}) {
-    const reqOrigin = new URL(url).origin;
-    const res = await this.fetchImpl(url, {
+    const reqUrl = assertSafeHttpUrl(url, "https://localhost/", "Cross-origin fetch URL");
+    const reqOrigin = reqUrl.origin;
+    const res = await this.fetchImpl(reqUrl.href, {
       ...options,
       mode: "cors",
       credentials: "omit" // Spec 3.4: Public artifact requests MUST NOT include caller credentials
     });
     // Spec 5: Redirect to a different origin MUST be treated as a new destination
     if (res.url) {
-      const finalOrigin = new URL(res.url).origin;
+      const finalUrl = assertSafeHttpUrl(res.url, "https://localhost/", "Redirect URL");
+      const finalOrigin = finalUrl.origin;
       if (finalOrigin !== reqOrigin) {
         const redirectPolicy = this.checkOriginPolicy(finalOrigin, { bypassClosedPolicy });
         if (!redirectPolicy.allowed) {
@@ -418,7 +431,8 @@ export class OpenAgenticRuntime {
       purpose: `Load and run peer network '${parsed.networkName}' locally in your browser.`,
       preview: safeRequest,
       destinationNetwork: peerKey,
-      bypassClosedPolicy
+      bypassClosedPolicy,
+      ctx
     });
 
     this._emitTrace(ctx, {
@@ -448,8 +462,14 @@ export class OpenAgenticRuntime {
       throw new Error(`Peer manifest at ${parsed.manifestUrl} does not publish exact network '${parsed.networkName}'.`);
     }
 
-    // 3. Fetch peer resolved network definition
-    const peerNetUrl = new URL(targetEntry.hocon, parsed.siteBase).href;
+    // 3. Fetch peer resolved network definition (MUST stay same-origin with peer manifest)
+    const peerNetParsed = assertSafeHttpUrl(targetEntry.hocon, parsed.siteBase, "Peer hocon URL");
+    if (peerNetParsed.origin !== parsed.origin) {
+      throw new Error(
+        `Cross-origin hocon blocked: peer manifest at '${parsed.origin}' tried to load network from '${peerNetParsed.origin}'.`
+      );
+    }
+    const peerNetUrl = peerNetParsed.href;
     const nRes = await this.safeCrossOriginFetch(
       peerNetUrl,
       { headers: { Accept: "application/json" } },
@@ -520,13 +540,15 @@ export class OpenAgenticRuntime {
       throw new Error(`MCP tool '${toolName}' is not in the network's declared allowlist.`);
     }
 
-    const mcpOrigin = new URL(mcpUrl).origin;
+    const mcpParsed = assertSafeHttpUrl(mcpUrl, "https://localhost/", "MCP endpoint URL");
+    const mcpOrigin = mcpParsed.origin;
     await this.ensureOriginConsent({
       targetOrigin: mcpOrigin,
-      purpose: `Invoke read-only MCP tool '${toolName}' at ${mcpUrl}`,
+      purpose: `Invoke read-only MCP tool '${toolName}' at ${mcpParsed.href}`,
       preview: JSON.stringify(args),
       destinationNetwork: `mcp:${mcpOrigin}`,
-      bypassClosedPolicy
+      bypassClosedPolicy,
+      ctx
     });
 
     this._emitTrace(ctx, {
@@ -576,13 +598,15 @@ export class OpenAgenticRuntime {
       return this.mcpToolCache.get(mcpUrl);
     }
     this._checkBudget(ctx, { isRemote: true });
-    const mcpOrigin = new URL(mcpUrl).origin;
+    const mcpParsed = assertSafeHttpUrl(mcpUrl, "https://localhost/", "MCP endpoint URL");
+    const mcpOrigin = mcpParsed.origin;
     await this.ensureOriginConsent({
       targetOrigin: mcpOrigin,
-      purpose: `Discover available MCP tools via tools/list at ${mcpUrl}`,
+      purpose: `Discover available MCP tools via tools/list at ${mcpParsed.href}`,
       preview: "tools/list",
       destinationNetwork: `mcp:${mcpOrigin}`,
-      bypassClosedPolicy
+      bypassClosedPolicy,
+      ctx
     });
     const res = await this.safeCrossOriginFetch(
       mcpUrl,
@@ -667,8 +691,10 @@ export class OpenAgenticRuntime {
    * list its public MCP tools without running any mutations.
    */
   async inspectPeerManifest(manifestUrl, { discoverMcp = false } = {}) {
-    const res = await this.fetchImpl(manifestUrl, { mode: "cors", credentials: "omit" });
-    if (!res.ok) throw new Error(`HTTP ${res.status} fetching ${manifestUrl}`);
+    const baseHref = typeof window !== "undefined" ? window.location.href : "https://localhost/";
+    const resolvedManifest = assertSafeHttpUrl(manifestUrl, baseHref, "Peer manifest URL");
+    const res = await this.fetchImpl(resolvedManifest.href, { mode: "cors", credentials: "omit" });
+    if (!res.ok) throw new Error(`HTTP ${res.status} fetching ${resolvedManifest.href}`);
     const manifest = await res.json();
     const manifestValidation = validateManifest(manifest);
 
@@ -677,9 +703,13 @@ export class OpenAgenticRuntime {
     let mcpEndpoints = [];
 
     if (manifestValidation.valid && manifest.networks?.[0]?.hocon) {
-      const baseHref = typeof window !== "undefined" ? window.location.href : "https://localhost/";
-      const base = new URL(manifestUrl, baseHref);
-      const netUrl = new URL(manifest.networks[0].hocon, base).href;
+      const netParsed = assertSafeHttpUrl(manifest.networks[0].hocon, resolvedManifest.href, "Peer hocon URL");
+      if (netParsed.origin !== resolvedManifest.origin) {
+        throw new Error(
+          `Cross-origin hocon blocked: manifest at '${resolvedManifest.origin}' points to '${netParsed.origin}'.`
+        );
+      }
+      const netUrl = netParsed.href;
       const nRes = await this.fetchImpl(netUrl, { mode: "cors", credentials: "omit" });
       if (nRes.ok) {
         networkJson = await nRes.json();
@@ -731,8 +761,6 @@ export class OpenAgenticRuntime {
     }
 
     const primaryName = manifest.networks?.[0]?.name || "";
-    const baseHref = typeof window !== "undefined" ? window.location.href : "https://localhost/";
-    const resolvedManifest = new URL(manifestUrl, baseHref);
     const parentDir = resolvedManifest.pathname.replace(/\/[^/]*$/, "/");
     const peerNetworkUrl = primaryName ? `${resolvedManifest.origin}${parentDir}${primaryName}` : null;
 
@@ -1279,10 +1307,13 @@ export class OpenAgenticRuntime {
   }
 
   _emitTrace(ctx, event) {
-    // Spec Section 4: Never leak BYOK API keys into traces
+    // Spec Section 4 & 5: Never leak BYOK API keys or local sly_data into traces
     let safeDetail = String(event.detail || "");
     if (this.byok.apiKey && this.byok.apiKey.length >= 6) {
       safeDetail = safeDetail.replaceAll(this.byok.apiKey, "[REDACTED_BYOK_KEY]");
+    }
+    if (this.firewall) {
+      safeDetail = this.firewall.scrubText(safeDetail).sanitized;
     }
     const item = {
       timestamp: new Date().toISOString(),

@@ -860,13 +860,18 @@ class ClearBillController {
   bindConformanceLab() {
     $("runConformanceBtn").addEventListener("click", async () => {
       const box = $("conformanceResults");
-      box.innerHTML = "<p class='muted'>Running Section 6 positive &amp; negative checks...</p>";
+      const loadingMsg = document.createElement("p");
+      loadingMsg.className = "muted";
+      loadingMsg.textContent = "Running Section 6 positive and negative checks...";
+      box.replaceChildren(loadingMsg);
       const report = await this.runtime.runSection6SelfTests();
-      box.innerHTML = "";
+      box.replaceChildren();
 
       const header = document.createElement("div");
       header.className = "summary-box";
-      header.innerHTML = `<strong>${report.passed} / ${report.total} MVP 0.3 checks passed.</strong> Verified live in this browser runtime.`;
+      const strong = document.createElement("strong");
+      strong.textContent = `${report.passed} / ${report.total} MVP 0.3 checks passed.`;
+      header.append(strong, document.createTextNode(" Verified live in this browser runtime."));
       box.appendChild(header);
 
       report.checks.forEach((c) => {

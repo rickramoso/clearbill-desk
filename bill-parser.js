@@ -51,7 +51,12 @@ function decodePdfHex(hex) {
   return out;
 }
 
-async function inflateBytes(compressedBytes) {
+const MAX_PDF_BYTES = 10 * 1024 * 1024; // 10 MB upload cap
+const MAX_STREAM_INFLATE_BYTES = 2 * 1024 * 1024; // 2 MB per stream (anti zip-bomb)
+const MAX_TOTAL_INFLATE_BYTES = 5 * 1024 * 1024; // 5 MB total decompressed text cap
+const MAX_STREAMS_SCANNED = 200;
+
+async function inflateBytes(compressedBytes, maxBytes = MAX_STREAM_INFLATE_BYTES) {
   if (typeof DecompressionStream === "undefined") {
     return null;
   }
@@ -59,16 +64,20 @@ async function inflateBytes(compressedBytes) {
     try {
       const ds = new DecompressionStream(format);
       const writer = ds.writable.getWriter();
-      writer.write(compressedBytes);
-      writer.close();
+      writer.write(compressedBytes).catch(() => {});
+      writer.close().catch(() => {});
       const reader = ds.readable.getReader();
       const chunks = [];
       let total = 0;
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
-        chunks.push(value);
         total += value.byteLength;
+        if (total > maxBytes) {
+          await reader.cancel();
+          throw new Error(`PDF stream exceeds safe decompression cap (${maxBytes} bytes).`);
+        }
+        chunks.push(value);
       }
       const merged = new Uint8Array(total);
       let offset = 0;
@@ -77,7 +86,8 @@ async function inflateBytes(compressedBytes) {
         offset += c.byteLength;
       }
       return merged;
-    } catch {
+    } catch (err) {
+      if (err && /decompression cap/i.test(err.message)) throw err;
       // Try alternate deflate header mode
     }
   }
@@ -166,6 +176,9 @@ function parseContentStreamText(streamStr) {
  */
 export async function extractTextFromPdfBytes(inputBytes) {
   const bytes = inputBytes instanceof Uint8Array ? inputBytes : new Uint8Array(inputBytes);
+  if (bytes.byteLength > MAX_PDF_BYTES) {
+    throw new Error(`PDF exceeds the ${Math.round(MAX_PDF_BYTES / (1024 * 1024))} MB local browser safety limit.`);
+  }
   const latin1 = new TextDecoder("latin1").decode(bytes);
   if (!latin1.includes("%PDF-")) {
     throw new Error("File does not start with a valid PDF header.");
@@ -173,10 +186,13 @@ export async function extractTextFromPdfBytes(inputBytes) {
 
   const extractedChunks = [];
   let cursor = 0;
+  let streamsScanned = 0;
+  let totalInflated = 0;
 
-  while (cursor < latin1.length) {
+  while (cursor < latin1.length && streamsScanned < MAX_STREAMS_SCANNED) {
     const streamIdx = latin1.indexOf("stream", cursor);
     if (streamIdx === -1) break;
+    streamsScanned++;
 
     // Inspect preceding dictionary for /Filter /FlateDecode
     const dictStart = Math.max(0, latin1.lastIndexOf("<<", streamIdx));
@@ -200,8 +216,16 @@ export async function extractTextFromPdfBytes(inputBytes) {
     if (!isImage && dataEnd > dataStart) {
       let decodedStr = null;
       if (isFlate) {
-        const inflated = await inflateBytes(bytes.subarray(dataStart, dataEnd));
+        const remainingBudget = MAX_TOTAL_INFLATE_BYTES - totalInflated;
+        if (remainingBudget <= 0) {
+          throw new Error("PDF exceeds total safe decompression budget.");
+        }
+        const inflated = await inflateBytes(
+          bytes.subarray(dataStart, dataEnd),
+          Math.min(MAX_STREAM_INFLATE_BYTES, remainingBudget)
+        );
         if (inflated) {
+          totalInflated += inflated.byteLength;
           decodedStr = new TextDecoder("latin1").decode(inflated);
         }
       } else {

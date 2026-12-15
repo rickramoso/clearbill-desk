@@ -4,6 +4,7 @@ export {
   validateNetwork,
   validateActionArgs,
   parsePeerNetworkUrl,
+  assertSafeHttpUrl,
   SUPPORTED_EFFECTS
 } from "./oaw-validator.js";
 export { SlyDataFirewall } from "./sly-firewall.js";

@@ -24,8 +24,13 @@ const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type, Accept",
-  "Cache-Control": "public, max-age=60"
+  "Cache-Control": "public, max-age=60",
+  "X-Content-Type-Options": "nosniff",
+  "Referrer-Policy": "no-referrer"
 };
+
+const MAX_MCP_BODY_BYTES = 32768;
+const MAX_CODES_PER_REQUEST = 100;
 
 /**
  * Public educational benchmark estimates inspired by CMS Medicare Physician Fee Schedule
@@ -273,9 +278,15 @@ function jsonResponse(data, status = 200) {
 }
 
 function handleMcpRpc(body) {
-  const id = body?.id ?? null;
-  const method = body?.method;
-  const params = body?.params || {};
+  if (!body || typeof body !== "object" || Array.isArray(body) || body.jsonrpc !== "2.0" || typeof body.method !== "string") {
+    return jsonResponse(
+      { jsonrpc: "2.0", id: null, error: { code: -32600, message: "Invalid JSON-RPC 2.0 request object." } },
+      400
+    );
+  }
+  const id = body.id ?? null;
+  const method = body.method;
+  const params = body.params && typeof body.params === "object" && !Array.isArray(body.params) ? body.params : {};
 
   if (method === "initialize") {
     return jsonResponse({
@@ -299,15 +310,24 @@ function handleMcpRpc(body) {
 
   if (method === "tools/call") {
     const toolName = params.name;
-    const args = params.arguments || {};
+    const args = params.arguments && typeof params.arguments === "object" && !Array.isArray(params.arguments) ? params.arguments : {};
 
     if (toolName === "lookup_cpt_rate") {
-      const codes = Array.isArray(args.codes) ? args.codes.map((c) => String(c).trim()) : [];
-      const benchmarks = {};
+      if (Array.isArray(args.codes) && args.codes.length > MAX_CODES_PER_REQUEST) {
+        return jsonResponse(
+          { jsonrpc: "2.0", id, error: { code: -32602, message: `Too many codes (max ${MAX_CODES_PER_REQUEST}).` } },
+          400
+        );
+      }
+      const codes = Array.isArray(args.codes) ? args.codes.map((c) => String(c).trim().slice(0, 32)) : [];
+      const benchmarks = Object.create(null);
       const unknown = [];
       for (const code of codes) {
-        if (CPT_RATES[code]) benchmarks[code] = CPT_RATES[code];
-        else unknown.push(code);
+        if (/^\d{5}$/.test(code) && Object.prototype.hasOwnProperty.call(CPT_RATES, code)) {
+          benchmarks[code] = CPT_RATES[code];
+        } else {
+          unknown.push(code);
+        }
       }
       return jsonResponse({
         jsonrpc: "2.0",
@@ -324,7 +344,17 @@ function handleMcpRpc(body) {
     }
 
     if (toolName === "check_bundling_rules") {
-      const codes = new Set(Array.isArray(args.codes) ? args.codes.map((c) => String(c).trim()) : []);
+      if (Array.isArray(args.codes) && args.codes.length > MAX_CODES_PER_REQUEST) {
+        return jsonResponse(
+          { jsonrpc: "2.0", id, error: { code: -32602, message: `Too many codes (max ${MAX_CODES_PER_REQUEST}).` } },
+          400
+        );
+      }
+      const codes = new Set(
+        Array.isArray(args.codes)
+          ? args.codes.map((c) => String(c).trim()).filter((c) => /^\d{5}$/.test(c))
+          : []
+      );
       const conflicts = [];
       for (const rule of NCCI_BUNDLING_RULES) {
         if (codes.has(rule.secondaryCode)) {
@@ -472,7 +502,9 @@ function renderBridgeHtml() {
   window.addEventListener("message", async (event) => {
     const msg = event.data;
     if (!msg || msg.protocol !== "oaw-action-bridge/v1") return;
-    const reply = (p) => event.ports?.[0] ? event.ports[0].postMessage(p) : event.source?.postMessage(p, event.origin || "*");
+    const validOrigin = typeof event.origin === "string" && (/^https:\\/\\//i.test(event.origin) || /^http:\\/\\/(localhost|127\\.0\\.0\\.1)(:\\d+)?$/i.test(event.origin));
+    if (!event.ports?.[0] && !validOrigin) return;
+    const reply = (p) => event.ports?.[0] ? event.ports[0].postMessage(p) : event.source?.postMessage(p, event.origin);
     if (msg.type === "list_actions") {
       reply({ ok: true, network: "faircare_tariff", actions: ["lookup_cpt_rate", "check_bundling_rules", "get_patient_rights"] });
     } else if (msg.type === "invoke") {
@@ -500,7 +532,11 @@ export default {
 
     if (path === "/mcp" && request.method === "POST") {
       try {
-        const body = await request.json();
+        const rawText = await request.text();
+        if (rawText.length > MAX_MCP_BODY_BYTES) {
+          return jsonResponse({ jsonrpc: "2.0", id: null, error: { code: -32600, message: "Request body too large." } }, 413);
+        }
+        const body = JSON.parse(rawText);
         return handleMcpRpc(body);
       } catch {
         return jsonResponse({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Invalid JSON" } }, 400);
@@ -531,12 +567,22 @@ export default {
     }
     if (path === "/bridge/action-bridge.html") {
       return new Response(renderBridgeHtml(), {
-        headers: { ...CORS_HEADERS, "Content-Type": "text/html; charset=utf-8" }
+        headers: {
+          ...CORS_HEADERS,
+          "Content-Type": "text/html; charset=utf-8",
+          "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors *;"
+        }
       });
     }
     if (path === "/" || path === "/index.html") {
       return new Response(renderHomePage(), {
-        headers: { ...CORS_HEADERS, "Content-Type": "text/html; charset=utf-8" }
+        headers: {
+          ...CORS_HEADERS,
+          "Content-Type": "text/html; charset=utf-8",
+          "X-Frame-Options": "DENY",
+          "Content-Security-Policy":
+            "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none';"
+        }
       });
     }
 
