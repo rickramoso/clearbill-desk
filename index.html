@@ -5,30 +5,29 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ClearBill Desk | Browser medical bill auditor</title>
   <meta name="description" content="Audit hospital bills for duplicate codes, unbundling, and high markups inside your browser without uploading personal records." />
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Cpath d='M5 2.5h11.5L23.5 9.5V24a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 24V4A1.5 1.5 0 0 1 5 2.5Z' fill='%23fff' stroke='%2316181d' stroke-width='2'/%3E%3Cpath d='M16.5 2.5V9.5h7L16.5 2.5Z' fill='%230f5c54'/%3E%3Crect x='7' y='11.5' width='9' height='2.2' rx='1' fill='%2316181d'/%3E%3Crect x='7' y='15.8' width='12.5' height='2.2' rx='1' fill='%23b42318'/%3E%3Crect x='7' y='20.1' width='7' height='2.2' rx='1' fill='%230f5c54'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="./styles.css?v=7" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Crect x='3' y='3' width='22' height='22' rx='4' fill='%23111827'/%3E%3Cpath d='M8.5 10h11M8.5 14h11M8.5 18h7' stroke='%23ffffff' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="./styles.css?v=8" />
 </head>
 <body>
   <header class="topbar">
     <div class="topbar-inner">
-      <div class="brand-group">
-        <div class="brand-mark" aria-hidden="true">
-          <svg class="brand-svg" viewBox="0 0 28 28" width="22" height="22" fill="none">
-            <path d="M5.5 2.5H16.5L23 9V24C23 24.8284 22.3284 25.5 21.5 25.5H5.5C4.67157 25.5 4 24.8284 4 24V4C4 3.17157 4.67157 2.5 5.5 2.5Z" fill="#ffffff" stroke="#16181d" stroke-width="1.8" stroke-linejoin="round"/>
-            <path d="M16.5 2.5V9H23L16.5 2.5Z" fill="#0f5c54"/>
-            <rect x="7.5" y="11.5" width="8.5" height="2" rx="1" fill="#16181d"/>
-            <rect x="7.5" y="15.7" width="12" height="2" rx="1" fill="#b42318"/>
-            <rect x="7.5" y="19.9" width="6.5" height="2" rx="1" fill="#0f5c54"/>
-          </svg>
+      <div class="topbar-left">
+        <div class="brand-group">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none">
+              <rect x="2" y="2" width="20" height="20" rx="4" fill="#111827"/>
+              <path d="M7 8.5h10M7 12h10M7 15.5h6" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round"/>
+            </svg>
+          </span>
+          <h1 class="brand-title">ClearBill Desk</h1>
         </div>
-        <h1 class="brand-title">ClearBill Desk</h1>
-      </div>
 
-      <nav class="nav-tabs" role="tablist" aria-label="Workspace views">
-        <button class="nav-tab active" data-tab="desk" role="tab" aria-selected="true">Audit</button>
-        <button class="nav-tab" data-tab="telemetry" role="tab" aria-selected="false">Privacy &amp; trace</button>
-        <button class="nav-tab" data-tab="conformance" role="tab" aria-selected="false">Conformance</button>
-      </nav>
+        <nav class="nav-tabs" role="tablist" aria-label="Workspace views">
+          <button class="nav-tab active" data-tab="desk" role="tab" aria-selected="true">Audit</button>
+          <button class="nav-tab" data-tab="telemetry" role="tab" aria-selected="false">Privacy &amp; trace</button>
+          <button class="nav-tab" data-tab="conformance" role="tab" aria-selected="false">Conformance</button>
+        </nav>
+      </div>
 
       <div class="topbar-right">
         <button id="openSettingsBtn" class="mode-btn" type="button" title="Configure optional model router (BYOK)">
@@ -42,146 +41,133 @@
     </div>
   </header>
 
-  <main class="page">
-    <!-- TAB 1: AUDIT -->
+  <main class="shell">
+    <!-- TAB 1: AUDIT WORKSPACE -->
     <section id="tab-desk" class="tab-panel active">
-      <div class="desk-header" aria-label="ClearBill Desk summary">
-        <div class="desk-header-copy">
-          <h2 class="desk-title">Audit hospital bills without uploading them.</h2>
-          <p class="desk-sub">Personal details stay in your browser. Only anonymous billing codes are checked against public rates.</p>
-        </div>
-        <div class="desk-actions">
-          <button id="runAuditBtn" class="btn primary lg">
+      <div class="workspace-bar">
+        <div class="sample-tabs" id="sampleButtons" aria-label="Sample hospital statements"></div>
+        <div class="workspace-actions">
+          <button id="openPasteBtn" class="btn">Import PDF / CSV</button>
+          <button id="runAuditBtn" class="btn primary">
             <span class="btn-label">Run audit</span>
           </button>
-          <button id="openPasteBtn" class="btn lg">Import PDF or text</button>
         </div>
       </div>
 
-      <div class="ledger-strip" aria-label="Audit metrics">
-        <div class="ledger-cell">
-          <div class="ledger-label">Billed</div>
-          <div class="ledger-value" id="kpiBilled">$0.00</div>
-          <div class="ledger-hint" id="kpiLineCount">0 items</div>
+      <div class="summary-strip" aria-label="Audit totals">
+        <div class="metric">
+          <span class="metric-k">Billed</span>
+          <span class="metric-v" id="kpiBilled">$0.00</span>
+          <span class="metric-meta" id="kpiLineCount">0 items</span>
         </div>
-
-        <div class="ledger-cell">
-          <div class="ledger-label">Fair reference</div>
-          <div class="ledger-value" id="kpiBenchmark">--</div>
-          <div class="ledger-hint" id="kpiPeerStatus">Not audited yet</div>
+        <div class="metric">
+          <span class="metric-k">Reference</span>
+          <span class="metric-v" id="kpiBenchmark">--</span>
+          <span class="metric-meta" id="kpiPeerStatus">Not audited</span>
         </div>
-
-        <div class="ledger-cell savings-cell">
-          <div class="ledger-label">Disputable</div>
-          <div class="ledger-value-row">
-            <div class="ledger-value savings" id="kpiSavings">--</div>
-            <span class="delta-text" id="kpiSavingsPct" style="display:none;">0%</span>
-          </div>
-          <div class="ledger-hint" id="kpiFlagCount">Ready</div>
+        <div class="metric">
+          <span class="metric-k">Disputable</span>
+          <span class="metric-v savings" id="kpiSavings">--</span>
+          <span class="metric-delta" id="kpiSavingsPct" style="display:none;">0%</span>
+          <span class="metric-meta" id="kpiFlagCount">Ready</span>
         </div>
-
-        <div class="ledger-cell">
-          <div class="ledger-label">Private fields</div>
-          <div class="ledger-value" id="kpiPrivateCount">0 local</div>
-          <div class="ledger-hint">Never uploaded</div>
+        <div class="metric">
+          <span class="metric-k">Private data</span>
+          <span class="metric-v" id="kpiPrivateCount">0 local</span>
+          <span class="metric-meta">Browser only</span>
         </div>
       </div>
 
-      <div class="main-grid">
-        <div class="stack">
-          <div class="panel">
-            <div class="panel-head">
-              <h2 class="panel-title">Itemized statement</h2>
-              <div class="sample-tabs" id="sampleButtons"></div>
+      <div class="split-workspace">
+        <!-- LEFT PANE: STATEMENT & COMPARISON -->
+        <div class="pane-primary">
+          <div class="meta-bar">
+            <div class="field">
+              <label for="providerInput">Hospital or clinic</label>
+              <input id="providerInput" class="input" type="text" />
             </div>
-
-            <div class="field-grid field-grid-4">
-              <div class="field">
-                <label for="providerInput"><span>Hospital or clinic</span></label>
-                <input id="providerInput" class="input" type="text" />
-              </div>
-              <div class="field">
-                <label for="regionSelect" title="Anonymous US pricing region sent to FairCare Peer">
-                  <span>Region</span>
-                </label>
-                <select id="regionSelect" class="select">
-                  <option value="national">US national (1.00x)</option>
-                  <option value="northeast">Northeast (1.14x)</option>
-                  <option value="west">West Coast (1.12x)</option>
-                  <option value="midwest">Midwest (0.96x)</option>
-                  <option value="south">South (0.94x)</option>
-                </select>
-              </div>
-              <div class="field">
-                <label for="patientNameInput" title="Kept in browser-local sly_data vault, never sent externally">
-                  <span>Patient name</span>
-                  <span class="local-note">Local only</span>
-                </label>
-                <input id="patientNameInput" class="input" type="text" />
-              </div>
-              <div class="field">
-                <label for="memberIdInput" title="Kept in browser-local sly_data vault, never sent externally">
-                  <span>Insurance ID</span>
-                  <span class="local-note">Local only</span>
-                </label>
-                <input id="memberIdInput" class="input" type="text" />
-              </div>
+            <div class="field">
+              <label for="regionSelect" title="Anonymous US pricing region sent to FairCare Peer">Region</label>
+              <select id="regionSelect" class="select">
+                <option value="national">US national (1.00x)</option>
+                <option value="northeast">Northeast (1.14x)</option>
+                <option value="west">West Coast (1.12x)</option>
+                <option value="midwest">Midwest (0.96x)</option>
+                <option value="south">South (0.94x)</option>
+              </select>
             </div>
-
-            <div class="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th class="col-check" title="Include in dispute">✓</th>
-                    <th class="col-cpt">Code</th>
-                    <th>Service</th>
-                    <th class="num col-qty">Qty</th>
-                    <th class="num col-money">Billed</th>
-                    <th class="num col-money">Ref</th>
-                    <th class="num col-money">Disputed</th>
-                  </tr>
-                </thead>
-                <tbody id="billTableBody"></tbody>
-              </table>
+            <div class="field">
+              <label for="patientNameInput" title="Kept in browser-local sly_data vault, never sent externally">
+                <span>Patient</span>
+                <span class="local-note">local</span>
+              </label>
+              <input id="patientNameInput" class="input" type="text" />
             </div>
-
-            <div class="add-line-bar">
-              <input id="newCptInput" class="input mono" placeholder="Code" aria-label="CPT or HCPCS billing code" />
-              <input id="newDescInput" class="input" placeholder="Service description" aria-label="Service description" />
-              <input id="newAmtInput" class="input mono" type="number" min="1" placeholder="$ Amount" aria-label="Billed amount" />
-              <button id="addLineBtn" class="btn sm">Add</button>
-              <button id="clearWorkspaceBtn" class="btn sm danger-ghost">Clear</button>
+            <div class="field">
+              <label for="memberIdInput" title="Kept in browser-local sly_data vault, never sent externally">
+                <span>Insurance ID</span>
+                <span class="local-note">local</span>
+              </label>
+              <input id="memberIdInput" class="input" type="text" />
             </div>
           </div>
 
-          <div class="panel">
-            <div class="panel-head">
-              <h2 class="panel-title">Price comparison</h2>
-              <span class="meta-text" id="chartBadge">Ready</span>
-            </div>
-            <div class="chart-legend">
-              <span><i class="dot billed"></i>Billed</span>
-              <span><i class="dot fair"></i>Reference</span>
+          <div class="table-wrap">
+            <table class="ledger-table">
+              <thead>
+                <tr>
+                  <th class="col-check" title="Include in dispute">✓</th>
+                  <th class="col-cpt">Code</th>
+                  <th>Service</th>
+                  <th class="num col-qty">Qty</th>
+                  <th class="num col-money">Billed</th>
+                  <th class="num col-money">Ref</th>
+                  <th class="num col-money">Disputed</th>
+                </tr>
+              </thead>
+              <tbody id="billTableBody"></tbody>
+            </table>
+          </div>
+
+          <div class="add-line-bar">
+            <input id="newCptInput" class="input mono" placeholder="Code" aria-label="CPT or HCPCS billing code" />
+            <input id="newDescInput" class="input" placeholder="Add service description..." aria-label="Service description" />
+            <input id="newAmtInput" class="input mono" type="number" min="1" placeholder="$ Amount" aria-label="Billed amount" />
+            <button id="addLineBtn" class="btn sm">Add line</button>
+            <button id="clearWorkspaceBtn" class="btn sm danger-ghost">Clear</button>
+          </div>
+
+          <section class="pane-section">
+            <div class="section-head">
+              <h2 class="section-title">Rate comparison</h2>
+              <div class="section-head-right">
+                <span class="chart-legend">
+                  <span><i class="swatch billed"></i>Billed</span>
+                  <span><i class="swatch fair"></i>Reference</span>
+                </span>
+                <span class="meta-text" id="chartBadge">Ready</span>
+              </div>
             </div>
             <div id="savingsBreakdown" class="breakdown-line" style="display:none;"></div>
             <div id="cruseChart" class="chart-bars">
               <p class="muted">Run audit to compare each charge against public reference rates.</p>
             </div>
-          </div>
+          </section>
         </div>
 
-        <div class="stack">
-          <div class="panel">
-            <div class="panel-head compact">
-              <h2 class="panel-title">Audit</h2>
+        <!-- RIGHT INSPECTOR PANE: AUDIT & DISPUTE LETTER -->
+        <aside class="pane-inspector">
+          <div class="inspector-block">
+            <div class="section-head">
+              <h2 class="section-title">Audit summary</h2>
               <div class="pipeline" id="agentPipeline" aria-label="Audit progress">
-                <span class="pipe-step" data-step="read"><i class="pipe-dot"></i>Read</span>
-                <span class="pipe-sep">/</span>
-                <span class="pipe-step" data-step="auditor"><i class="pipe-dot"></i>Audit</span>
-                <span class="pipe-sep">/</span>
-                <span class="pipe-step" data-step="peer"><i class="pipe-dot"></i>Rates</span>
-                <span class="pipe-sep">/</span>
-                <span class="pipe-step" data-step="drafter"><i class="pipe-dot"></i>Draft</span>
+                <span class="pipe-step" data-step="read">Read</span>
+                <span class="pipe-sep">→</span>
+                <span class="pipe-step" data-step="auditor">Audit</span>
+                <span class="pipe-sep">→</span>
+                <span class="pipe-step" data-step="peer">Rates</span>
+                <span class="pipe-sep">→</span>
+                <span class="pipe-step" data-step="drafter">Draft</span>
               </div>
             </div>
 
@@ -196,23 +182,23 @@
             <div class="quick-prompts" aria-label="Quick prompts">
               <span class="quick-label">Try:</span>
               <button type="button" class="prompt-link" data-prompt="Only check duplicates and math locally">Duplicates only</button>
-              <span class="quick-sep">·</span>
+              <span class="quick-sep">/</span>
               <button type="button" class="prompt-link" data-prompt="Explain NCCI bundling for CPT 36415">Explain 36415</button>
-              <span class="quick-sep">·</span>
+              <span class="quick-sep">/</span>
               <button type="button" class="prompt-link" data-prompt="Export the dispute packet">Export packet</button>
             </div>
           </div>
 
-          <div class="panel">
-            <div class="panel-head">
-              <h2 class="panel-title">Dispute letter</h2>
+          <div class="inspector-block letter-block">
+            <div class="section-head">
+              <h2 class="section-title">Dispute letter</h2>
               <label class="toggle-check">
                 <input id="rehydrateToggle" type="checkbox" />
                 Include personal info
               </label>
             </div>
-            <textarea id="disputeLetterArea" class="textarea letter-area" rows="14" placeholder="Run audit to draft a hospital billing dispute letter."></textarea>
-            <div class="btn-row spread" style="margin-top: 12px;">
+            <textarea id="disputeLetterArea" class="textarea letter-area" rows="16" placeholder="Run audit to draft a hospital billing dispute letter."></textarea>
+            <div class="btn-row spread">
               <div class="btn-row">
                 <button id="copyLetterBtn" class="btn sm">Copy</button>
                 <button id="printLetterBtn" class="btn sm">Print / PDF</button>
@@ -220,117 +206,119 @@
               <button id="exportPacketBtn" class="btn primary sm">Export packet</button>
             </div>
           </div>
-        </div>
+        </aside>
       </div>
     </section>
 
     <!-- TAB 2: PRIVACY AND TRACE -->
     <section id="tab-telemetry" class="tab-panel">
-      <div class="tab-intro">
+      <div class="subpage-bar">
         <div>
-          <h2 class="tab-heading">Privacy boundary and execution trace</h2>
-          <p class="muted">Inspect what stays in local browser storage and every call made during an audit.</p>
+          <h2 class="subpage-title">Privacy boundary &amp; execution trace</h2>
+          <p class="muted">Local browser storage vs. anonymous cross-origin payloads.</p>
         </div>
-        <button id="resetConsentBtn" class="btn sm">Reset consents</button>
+        <div class="btn-row">
+          <span class="policy-tag">sly_data: deny-by-default</span>
+          <button id="resetConsentBtn" class="btn sm">Reset consents</button>
+        </div>
       </div>
 
-      <div class="stack">
-        <div class="panel">
-          <div class="panel-head">
-            <div>
-              <h3 class="panel-title">Local sly_data firewall</h3>
-              <p class="muted">Left: fields kept in this browser. Right: anonymous fields allowed across origins.</p>
-            </div>
-            <span class="meta-text ok">Deny-by-default</span>
+      <div class="diff-split">
+        <div class="diff-col">
+          <div class="code-head">
+            <span class="code-label">Local vault</span>
+            <span class="muted">Never leaves browser</span>
           </div>
-          <div class="diff-grid">
-            <div>
-              <div class="code-label">Local vault (never sent)</div>
-              <pre id="slyVaultPre" class="code-panel">{}</pre>
-            </div>
-            <div>
-              <div class="code-label">Outbound boundary log</div>
-              <pre id="slyBoundaryPre" class="code-panel">No cross-origin calls yet.</pre>
-            </div>
-          </div>
+          <pre id="slyVaultPre" class="code-well">{}</pre>
         </div>
+        <div class="diff-col">
+          <div class="code-head">
+            <span class="code-label">Outbound boundary log</span>
+            <span class="muted">Forwarded vs. blocked keys</span>
+          </div>
+          <pre id="slyBoundaryPre" class="code-well">No cross-origin calls yet.</pre>
+        </div>
+      </div>
 
-        <div class="panel flush-body">
-          <div class="panel-head padded">
-            <div>
-              <h3 class="panel-title">Execution trace</h3>
-              <p class="muted">Agent calls, origin checks, consent decisions, and MCP requests.</p>
-            </div>
-          </div>
-          <div id="traceList" class="trace-list">
-            <p class="muted padded-empty">No events yet. Run an audit in the Audit tab.</p>
-          </div>
+      <div class="trace-section">
+        <div class="trace-bar">
+          <h3 class="section-title">Execution log</h3>
+          <span class="muted">Origin checks, consent decisions, site actions, and live MCP calls</span>
+        </div>
+        <div class="trace-head" aria-hidden="true">
+          <span>Actor / Tool</span>
+          <span>Status</span>
+          <span>Host</span>
+          <span>Detail</span>
+        </div>
+        <div id="traceList" class="trace-list">
+          <p class="muted padded-empty">No events yet. Run an audit in the Audit tab.</p>
         </div>
       </div>
     </section>
 
     <!-- TAB 3: CONFORMANCE -->
     <section id="tab-conformance" class="tab-panel">
-      <div class="tab-intro">
+      <div class="subpage-bar">
         <div>
-          <h2 class="tab-heading">OAW MVP 0.3 conformance</h2>
-          <p class="muted">Run browser self-checks against <code>packages/oaw-core</code> or validate any public peer manifest.</p>
+          <h2 class="subpage-title">OAW MVP 0.3 conformance</h2>
+          <p class="muted">Live browser assertions against <code>packages/oaw-core</code> and remote peer validation.</p>
         </div>
+        <button id="runConformanceBtn" class="btn primary sm">Run 7 checks</button>
       </div>
 
-      <div class="main-grid">
-        <div class="panel flush-body">
-          <div class="panel-head padded">
-            <div>
-              <h3 class="panel-title">Runtime self-checks</h3>
-              <p class="muted">Seven positive and negative assertions run live in this tab.</p>
-            </div>
-            <button id="runConformanceBtn" class="btn primary sm">Run 7 checks</button>
+      <div class="conformance-split">
+        <div class="conf-left">
+          <div class="conf-head">
+            <h3 class="section-title">Runtime self-checks</h3>
+            <span class="muted">Section 6 interoperability assertions</span>
           </div>
           <div id="conformanceResults" class="check-list">
             <p class="muted padded-empty">Select <strong>Run 7 checks</strong> to verify schema validation, cycle detection, budgets, origin consent, <code>sly_data</code> isolation, and key redaction.</p>
           </div>
         </div>
 
-        <div class="panel">
-          <div class="panel-head">
-            <div>
-              <h3 class="panel-title">Peer manifest validator</h3>
-              <p class="muted">Validate any CORS-enabled <code>agent-manifest.json</code> and test its MCP tools live.</p>
+        <div class="conf-right">
+          <div class="conf-head">
+            <h3 class="section-title">Peer manifest validator</h3>
+            <span class="muted">CORS manifest &amp; MCP tool probe</span>
+          </div>
+          <div class="conf-body">
+            <div class="ask-row">
+              <input id="peerInspectUrl" class="input mono" value="https://faircare-reference-peer.ricardoramos3110.workers.dev/agent-manifest.json" aria-label="Peer manifest URL" />
+              <button id="peerInspectBtn" class="btn primary sm">Validate</button>
             </div>
-          </div>
-          <div class="ask-row" style="margin-bottom: 8px;">
-            <input id="peerInspectUrl" class="input mono" value="https://faircare-reference-peer.ricardoramos3110.workers.dev/agent-manifest.json" aria-label="Peer manifest URL" />
-            <button id="peerInspectBtn" class="btn primary sm">Validate</button>
-          </div>
-          <div class="quick-prompts" style="margin-bottom: 12px;">
-            <span class="quick-label">Presets:</span>
-            <button type="button" class="prompt-link peer-quick" data-url="https://faircare-reference-peer.ricardoramos3110.workers.dev/agent-manifest.json">FairCare Peer</button>
-            <span class="quick-sep">·</span>
-            <button type="button" class="prompt-link peer-quick" data-url="./agent-manifest.json">ClearBill local</button>
-          </div>
-          <div id="peerValidationBadge" style="margin-bottom: 10px;"></div>
-          <div id="peerLiveBox" class="peer-live-box" style="display: none;">
-            <div class="code-label">Live cross-origin query</div>
-            <div class="ask-row" style="margin-bottom: 0;">
-              <input id="peerLiveQuery" class="input" placeholder="Anonymous query for this peer" aria-label="Live peer query" />
-              <button id="peerRunLiveBtn" class="btn primary sm">Test peer</button>
+            <div class="quick-prompts" style="margin-bottom: 12px;">
+              <span class="quick-label">Presets:</span>
+              <button type="button" class="prompt-link peer-quick" data-url="https://faircare-reference-peer.ricardoramos3110.workers.dev/agent-manifest.json">FairCare Peer</button>
+              <span class="quick-sep">/</span>
+              <button type="button" class="prompt-link peer-quick" data-url="./agent-manifest.json">ClearBill local</button>
             </div>
+            <div id="peerValidationBadge" style="margin-bottom: 10px;"></div>
+            <div id="peerLiveBox" class="peer-live-box" style="display: none;">
+              <div class="code-label" style="margin-bottom: 6px;">Live cross-origin query</div>
+              <div class="ask-row" style="margin-bottom: 0;">
+                <input id="peerLiveQuery" class="input" placeholder="Anonymous query for this peer" aria-label="Live peer query" />
+                <button id="peerRunLiveBtn" class="btn primary sm">Test peer</button>
+              </div>
+            </div>
+            <pre id="peerInspectOutput" class="code-well">Select Validate to check a peer manifest, network graph, and MCP tools.</pre>
           </div>
-          <pre id="peerInspectOutput" class="code-panel">Select Validate to check a peer manifest, network graph, and MCP tools.</pre>
         </div>
       </div>
     </section>
   </main>
 
   <footer class="footer">
-    <span>ClearBill Desk · OAW MVP 0.3 · MIT</span>
-    <div class="footer-links">
-      <a href="./agent-manifest.json" target="_blank" rel="noopener">agent-manifest.json</a>
-      <a href="./clearbill_desk.network.json" target="_blank" rel="noopener">network.json</a>
-      <a href="./links.json" target="_blank" rel="noopener">links.json</a>
-      <a href="./.well-known/agent-card.json" target="_blank" rel="noopener">agent-card.json</a>
-      <a href="https://github.com/rickramoso/clearbill-desk" target="_blank" rel="noopener">GitHub</a>
+    <div class="footer-inner">
+      <span>ClearBill Desk · OAW MVP 0.3 · MIT</span>
+      <div class="footer-links">
+        <a href="./agent-manifest.json" target="_blank" rel="noopener">agent-manifest.json</a>
+        <a href="./clearbill_desk.network.json" target="_blank" rel="noopener">network.json</a>
+        <a href="./links.json" target="_blank" rel="noopener">links.json</a>
+        <a href="./.well-known/agent-card.json" target="_blank" rel="noopener">agent-card.json</a>
+        <a href="https://github.com/rickramoso/clearbill-desk" target="_blank" rel="noopener">GitHub</a>
+      </div>
     </div>
   </footer>
 
@@ -346,14 +334,14 @@
       </p>
       <div class="settings-grid">
         <div class="field">
-          <label for="byokModeSelect"><span>Mode</span></label>
+          <label for="byokModeSelect">Mode</label>
           <select id="byokModeSelect" class="select">
             <option value="local">Local browser engine (no key)</option>
             <option value="byok">Bring your own key (OpenAI-compatible)</option>
           </select>
         </div>
         <div class="field">
-          <label for="byokPresetSelect"><span>Preset</span></label>
+          <label for="byokPresetSelect">Preset</label>
           <select id="byokPresetSelect" class="select">
             <option value="https://api.otari.ai/api/v1|alibaba/qwen3-235b-a22b-instruct-2507">Mozilla Otari (api.otari.ai)</option>
             <option value="https://api.openai.com/v1|gpt-4o-mini">OpenAI (api.openai.com)</option>
@@ -362,15 +350,15 @@
           </select>
         </div>
         <div class="field">
-          <label for="byokBaseUrl"><span>Base URL</span></label>
+          <label for="byokBaseUrl">Base URL</label>
           <input id="byokBaseUrl" class="input mono" type="url" value="https://api.otari.ai/api/v1" />
         </div>
         <div class="field">
-          <label for="byokModel"><span>Model</span></label>
+          <label for="byokModel">Model</label>
           <input id="byokModel" class="input mono" type="text" value="alibaba/qwen3-235b-a22b-instruct-2507" />
         </div>
         <div class="field">
-          <label for="byokApiKey"><span>API key (browser only)</span></label>
+          <label for="byokApiKey">API key (browser only)</label>
           <input id="byokApiKey" class="input mono" type="password" placeholder="sk-..." />
         </div>
       </div>
@@ -449,6 +437,6 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script type="module" src="./app.js?v=7"></script>
+  <script type="module" src="./app.js?v=8"></script>
 </body>
 </html>

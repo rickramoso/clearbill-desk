@@ -672,35 +672,40 @@ function renderHomePage() {
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>FairCare Reference Peer | Public CPT/HCPCS rates and patient rights</title>
   <style>
-    @import url("https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap");
-    body { font-family: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; margin: 0; background: #f7f6f2; color: #16181d; line-height: 1.5; font-size: 14px; }
-    .wrap { max-width: 1000px; margin: 0 auto; padding: 32px 20px 56px; }
-    h1 { font-family: "Newsreader", Georgia, serif; margin: 0 0 8px; font-size: 27px; font-weight: 500; letter-spacing: -0.02em; }
-    .muted { color: #555a66; margin: 0 0 18px; }
-    .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); background: #fff; border: 1px solid #e3e0d8; border-radius: 6px; margin-bottom: 18px; overflow: hidden; }
-    .stat { padding: 14px 16px; border-right: 1px solid #e3e0d8; }
+    @import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap");
+    * { box-sizing: border-box; }
+    body { font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; margin: 0; background: #ffffff; color: #09090b; line-height: 1.45; font-size: 13.5px; -webkit-font-smoothing: antialiased; }
+    .wrap { max-width: 1120px; margin: 0 auto; padding: 24px 20px 48px; }
+    h1 { margin: 0 0 4px; font-size: 18px; font-weight: 600; letter-spacing: -0.02em; }
+    .muted { color: #71717a; margin: 0 0 16px; }
+    .muted a { color: #1d4ed8; text-decoration: none; }
+    .muted a:hover { text-decoration: underline; }
+    .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); background: #fafafa; border: 1px solid #e4e4e7; border-radius: 4px; margin-bottom: 14px; overflow: hidden; }
+    .stat { padding: 10px 14px; border-right: 1px solid #e4e4e7; display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
     .stat:last-child { border-right: none; }
-    @media (max-width: 700px) { .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .stat { border-bottom: 1px solid #e3e0d8; } }
-    .stat-k { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: #686d78; font-weight: 600; }
-    .stat-v { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 20px; font-weight: 600; color: #16181d; margin-top: 2px; }
-    .links { display: flex; gap: 14px; flex-wrap: wrap; margin-bottom: 20px; font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 12px; }
-    .links a { color: #0f5c54; text-decoration: none; }
-    .links a:hover { text-decoration: underline; }
-    .card { background: #ffffff; border: 1px solid #e3e0d8; border-radius: 6px; padding: 18px 20px; margin-bottom: 16px; }
-    h2 { margin: 0 0 6px; font-size: 14.5px; font-weight: 600; }
-    .toolbar { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0 14px; }
-    input, select { font-family: inherit; font-size: 13px; padding: 7px 10px; border: 1px solid #cbc6ba; border-radius: 5px; background: #fff; color: #16181d; }
+    @media (max-width: 720px) { .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .stat { border-bottom: 1px solid #e4e4e7; } }
+    .stat-k { font-size: 11.5px; color: #71717a; font-weight: 500; }
+    .stat-v { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 16px; font-weight: 600; color: #09090b; }
+    .links { display: flex; gap: 14px; flex-wrap: wrap; margin-bottom: 18px; font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 11.5px; }
+    .links a { color: #52525b; text-decoration: none; }
+    .links a:hover { color: #09090b; text-decoration: underline; }
+    .card { border-top: 1px solid #e4e4e7; padding: 16px 0 20px; }
+    h2 { margin: 0 0 6px; font-size: 13.5px; font-weight: 600; }
+    .toolbar { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0 12px; }
+    input, select { font-family: inherit; font-size: 12.5px; padding: 6px 9px; border: 1px solid #d4d4d8; border-radius: 4px; background: #ffffff; color: #09090b; outline: none; }
+    input:focus, select:focus { border-color: #09090b; }
     input { flex: 1 1 220px; }
-    .table-scroll { max-height: 480px; overflow-y: auto; border: 1px solid #e3e0d8; border-radius: 5px; }
-    table { width: 100%; border-collapse: collapse; font-size: 13px; }
-    th, td { padding: 8px 10px; border-bottom: 1px solid #e3e0d8; text-align: left; }
-    th { position: sticky; top: 0; background: #faf9f6; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: #686d78; z-index: 1; }
-    .cat-text { font-size: 12px; color: #686d78; }
-    .mono { font-family: "IBM Plex Mono", ui-monospace, monospace; font-weight: 600; }
-    .num { text-align: right; font-family: "IBM Plex Mono", ui-monospace, monospace; }
-    button { background: #0f5c54; color: #ffffff; border: none; padding: 7.5px 14px; border-radius: 5px; font-family: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
-    button:hover { background: #0b4741; }
-    pre { background: #faf9f6; color: #16181d; border: 1px solid #e3e0d8; padding: 13px; border-radius: 5px; overflow-x: auto; font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 12px; margin-bottom: 0; max-height: 300px; }
+    .table-scroll { max-height: 480px; overflow-y: auto; border: 1px solid #e4e4e7; border-radius: 4px; }
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    th, td { padding: 7px 10px; border-bottom: 1px solid #e4e4e7; text-align: left; }
+    th { position: sticky; top: 0; background: #fafafa; font-size: 11px; font-weight: 600; color: #71717a; z-index: 1; }
+    tbody tr:hover { background: #fafafa; }
+    .cat-text { font-size: 12px; color: #71717a; }
+    .mono { font-family: "JetBrains Mono", ui-monospace, monospace; font-weight: 600; }
+    .num { text-align: right; font-family: "JetBrains Mono", ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+    button { background: #111827; color: #ffffff; border: 1px solid #111827; padding: 6px 12px; border-radius: 4px; font-family: inherit; font-size: 12.5px; font-weight: 500; cursor: pointer; }
+    button:hover { background: #27272a; }
+    pre { background: #fafafa; color: #09090b; border: 1px solid #e4e4e7; padding: 12px; border-radius: 4px; overflow-x: auto; font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 11.5px; margin-bottom: 0; max-height: 280px; }
   </style>
 </head>
 <body>

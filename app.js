@@ -462,13 +462,15 @@ class ClearBillController {
       tdCpt.appendChild(badge);
 
       const tdDesc = document.createElement("td");
-      const descText = document.createElement("div");
-      descText.style.fontWeight = "600";
+      const serviceWrap = document.createElement("div");
+      serviceWrap.className = "service-line";
+      const descText = document.createElement("span");
+      descText.className = "service-name";
       descText.textContent = item.description;
-      tdDesc.appendChild(descText);
+      serviceWrap.appendChild(descText);
 
       if (hasFlags) {
-        const flagList = document.createElement("div");
+        const flagList = document.createElement("span");
         flagList.className = "flag-list";
         finding.flags.forEach((fl) => {
           const span = document.createElement("span");
@@ -494,8 +496,9 @@ class ClearBillController {
           span.textContent = shortText;
           flagList.appendChild(span);
         });
-        tdDesc.appendChild(flagList);
+        serviceWrap.appendChild(flagList);
       }
+      tdDesc.appendChild(serviceWrap);
 
       const tdQty = document.createElement("td");
       tdQty.className = "num";
@@ -522,8 +525,7 @@ class ClearBillController {
       const tdSave = document.createElement("td");
       tdSave.className = "num";
       if (finding && finding.lineSavings > 0 && !excluded) {
-        tdSave.style.color = "#0d6846";
-        tdSave.style.fontWeight = "600";
+        tdSave.classList.add("save-val");
         tdSave.textContent = `-${fmtMoney(finding.lineSavings)}`;
       } else {
         tdSave.textContent = "--";
@@ -648,15 +650,10 @@ class ClearBillController {
     const item = document.createElement("div");
     item.className = "trace-item";
 
-    const top = document.createElement("div");
-    top.className = "trace-top";
-
-    const left = document.createElement("span");
-    left.className = "trace-head-left";
-
     const agentName = document.createElement("span");
     agentName.className = "trace-agent";
     agentName.textContent = ev.agent;
+    agentName.title = ev.agent;
 
     const status = document.createElement("span");
     const stText = String(ev.status || "").toLowerCase();
@@ -668,19 +665,24 @@ class ClearBillController {
           : "trace-status";
     status.textContent = ev.status;
 
-    left.append(agentName, status);
+    const rawOrigin = String(ev.origin || this.runtime.origin || "");
+    let shortHost = rawOrigin;
+    try {
+      const u = new URL(rawOrigin);
+      shortHost = u.hostname.split(".")[0] || u.host;
+    } catch {
+      shortHost = rawOrigin;
+    }
+    const originEl = document.createElement("span");
+    originEl.className = "trace-origin";
+    originEl.textContent = shortHost;
+    originEl.title = rawOrigin;
 
-    const right = document.createElement("span");
-    right.className = "trace-origin";
-    right.textContent = ev.origin || this.runtime.origin;
-
-    top.append(left, right);
-
-    const detail = document.createElement("div");
+    const detail = document.createElement("span");
     detail.className = "trace-detail";
     detail.textContent = ev.detail;
 
-    item.append(top, detail);
+    item.append(agentName, status, originEl, detail);
     list.appendChild(item);
     list.scrollTop = list.scrollHeight;
   }
@@ -1154,18 +1156,16 @@ class ClearBillController {
 
         const info = document.createElement("div");
         const title = document.createElement("div");
-        title.style.fontWeight = "600";
+        title.className = "check-title";
         title.textContent = `${c.id}. ${c.name}`;
         const ev = document.createElement("div");
-        ev.className = "muted mono";
-        ev.style.fontSize = "11px";
-        ev.style.marginTop = "3px";
+        ev.className = "check-evidence";
         ev.textContent = c.evidence;
         info.append(title, ev);
 
         const badge = document.createElement("span");
         badge.className = `check-status ${c.passed ? "pass" : "fail"}`;
-        badge.textContent = c.passed ? "Pass" : "Fail";
+        badge.textContent = c.passed ? "PASS" : "FAIL";
 
         row.append(info, badge);
         box.appendChild(row);
