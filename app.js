@@ -1,13 +1,13 @@
-import { OpenAgenticRuntime } from "./packages/oaw-core/oaw-runtime.js?v=5";
-import { SlyDataFirewall } from "./packages/oaw-core/sly-firewall.js?v=5";
-import { registerActions } from "./site-actions.js?v=5";
-import { registerClearBillLocalExecutors } from "./clearbill-engine.js?v=5";
+import { OpenAgenticRuntime } from "./packages/oaw-core/oaw-runtime.js?v=6";
+import { SlyDataFirewall } from "./packages/oaw-core/sly-firewall.js?v=6";
+import { registerActions } from "./site-actions.js?v=6";
+import { registerClearBillLocalExecutors } from "./clearbill-engine.js?v=6";
 import {
   inspectPdfBytes,
   parseBillText,
   generateSampleHospitalBillPdfBytes
-} from "./bill-parser.js?v=5";
-import { SAMPLE_BILLS } from "./sample-bills.js?v=5";
+} from "./bill-parser.js?v=6";
+import { SAMPLE_BILLS } from "./sample-bills.js?v=6";
 
 const NON_PHI_VAULT_KEYS = new Set(["locale", "currency", "region"]);
 const BILLING_CODE_RE = /^(?:\d{5}|[A-V]\d{4})$/i;
@@ -298,7 +298,7 @@ class ClearBillController {
     this.state.savingsByType = null;
     this.state.benchmarkedCount = null;
     this.state.letterTemplate = "";
-    this.state.summary = "Workspace cleared. Load a sample statement, paste a raw bill, or add CPT items.";
+    this.state.summary = "Workspace cleared. Pick a sample or import a bill to start.";
 
     this.resetPipeline();
     $("providerInput").value = "";
@@ -331,7 +331,7 @@ class ClearBillController {
     this.state.savingsByType = null;
     this.state.benchmarkedCount = null;
     this.state.letterTemplate = "";
-    this.state.summary = `Loaded **${sample.label}**. Select **Run audit** to check duplicates locally and request consent to query FairCare Reference Peer.`;
+    this.state.summary = `Loaded **${sample.label}**. Select **Run audit** to check charges and draft a dispute letter.`;
 
     this.resetPipeline();
     this.firewall.clear();
@@ -387,33 +387,33 @@ class ClearBillController {
   renderKPIs() {
     const billed = this.state.items.reduce((acc, it) => acc + Number(it.billed || 0), 0);
     $("kpiBilled").textContent = fmtMoney(billed);
-    $("kpiLineCount").textContent = `${this.state.items.length} CPT/HCPCS lines`;
+    $("kpiLineCount").textContent = `${this.state.items.length} item${this.state.items.length === 1 ? "" : "s"}`;
 
     const pctEl = $("kpiSavingsPct");
     if (this.state.totalBenchmark !== null) {
       $("kpiBenchmark").textContent = fmtMoney(this.state.totalBenchmark);
-      $("kpiPeerStatus").textContent = `FairCare Peer · ${this.state.regionLabel}`;
+      $("kpiPeerStatus").textContent = this.state.regionLabel;
       $("kpiSavings").textContent = fmtMoney(this.state.potentialSavings);
       const pct = billed > 0 ? Math.round((this.state.potentialSavings / billed) * 100) : 0;
-      pctEl.textContent = `${pct}% off`;
+      pctEl.textContent = `${pct}%`;
       pctEl.style.display = pct > 0 ? "inline-flex" : "none";
 
       const activeFlags = (this.state.findings || []).filter(
         (f, idx) => f.flags.length > 0 && !this.state.excludedIndices.has(idx)
       ).length;
-      $("kpiFlagCount").textContent = `${activeFlags} active disputed line${activeFlags === 1 ? "" : "s"}`;
+      $("kpiFlagCount").textContent = `${activeFlags} flagged`;
     } else {
       $("kpiBenchmark").textContent = "--";
-      $("kpiPeerStatus").textContent = "Run audit to fetch rates";
+      $("kpiPeerStatus").textContent = "Not audited yet";
       $("kpiSavings").textContent = "--";
       pctEl.style.display = "none";
-      $("kpiFlagCount").textContent = "Duplicates, unbundling, and markups";
+      $("kpiFlagCount").textContent = "Ready";
     }
 
     const privateKeys = Object.keys(this.firewall.getPrivateSnapshot()).filter(
       (k) => !NON_PHI_VAULT_KEYS.has(k)
     );
-    $("kpiPrivateCount").textContent = `${privateKeys.length} fields`;
+    $("kpiPrivateCount").textContent = `${privateKeys.length} local`;
   }
 
   renderTable() {
@@ -467,31 +467,30 @@ class ClearBillController {
       tdDesc.appendChild(descText);
 
       if (hasFlags) {
-        const flagLabels = {
-          HIGH_MARKUP: "High markup",
-          DUPLICATE: "Duplicate charge",
-          UNBUNDLED: "NCCI unbundled",
-          ARITHMETIC: "Math error",
-          ISSUE: "Billing note"
-        };
         const flagList = document.createElement("div");
         flagList.className = "flag-list";
         finding.flags.forEach((fl) => {
           const span = document.createElement("span");
           span.className = `flag-tag ${fl.severity}`;
-          const kind = document.createElement("span");
-          kind.className = "flag-kind";
-          kind.textContent = flagLabels[fl.type] || String(fl.type || "Review").replace(/_/g, " ");
-          const sep = document.createElement("span");
-          sep.className = "flag-sep";
-          sep.textContent = "·";
-          const msg = document.createElement("span");
-          const cleanMsg = String(fl.message || "")
-            .replace(/^NCCI bundling alert:\s*/i, "")
-            .replace(/^Exact duplicate\s*/i, "Duplicate ")
-            .replace(/\s*\(Routine venipuncture[\s\S]*\)\.?$/i, " (routinely bundled into lab panel).");
-          msg.textContent = cleanMsg;
-          span.append(kind, sep, msg);
+          const rawMsg = String(fl.message || "").trim();
+          span.title = rawMsg;
+
+          let shortText = "";
+          if (fl.type === "DUPLICATE") {
+            shortText = "Duplicate";
+          } else if (fl.type === "UNBUNDLED") {
+            const m = rawMsg.match(/included in\s+([A-Z0-9]{5})/i);
+            shortText = m ? `Bundled in ${m[1]}` : "Unbundled";
+          } else if (fl.type === "MATH_ERROR" || fl.type === "ARITHMETIC") {
+            shortText = "Math error";
+          } else if (fl.type === "HIGH_MARKUP") {
+            const m = rawMsg.match(/(\d+(?:\.\d+)?)x/i);
+            shortText = m ? `${m[1]}x ref` : "High markup";
+          } else {
+            shortText = rawMsg.length <= 28 ? rawMsg : String(fl.type || "Review").replace(/_/g, " ");
+          }
+
+          span.textContent = shortText;
           flagList.appendChild(span);
         });
         tdDesc.appendChild(flagList);
@@ -557,12 +556,12 @@ class ClearBillController {
     if (breakdownEl) {
       const sb = this.state.savingsByType || { duplicate: 0, unbundled: 0, highMarkup: 0, mathError: 0 };
       const matched = this.state.benchmarkedCount ?? findings.filter((f) => f.referenceRate !== null).length;
-      const pills = [
-        { label: "Duplicates", val: fmtMoney(sb.duplicate || 0), cls: sb.duplicate > 0 ? "savings" : "" },
-        { label: "NCCI unbundling", val: fmtMoney(sb.unbundled || 0), cls: sb.unbundled > 0 ? "savings" : "" },
-        { label: "High markups", val: fmtMoney(sb.highMarkup || 0), cls: sb.highMarkup > 0 ? "savings" : "" },
-        { label: "Catalog coverage", val: `${matched}/${findings.length} · ${this.state.regionLabel}`, cls: "peer" }
-      ];
+      const pills = [];
+      if (sb.duplicate > 0) pills.push({ label: "Duplicates", val: fmtMoney(sb.duplicate), cls: "savings" });
+      if (sb.unbundled > 0) pills.push({ label: "Unbundled", val: fmtMoney(sb.unbundled), cls: "savings" });
+      if (sb.mathError > 0) pills.push({ label: "Math", val: fmtMoney(sb.mathError), cls: "savings" });
+      if (sb.highMarkup > 0) pills.push({ label: "Markups", val: fmtMoney(sb.highMarkup), cls: "savings" });
+      pills.push({ label: "Matched", val: `${matched}/${findings.length} · ${this.state.regionLabel}`, cls: "peer" });
       breakdownEl.innerHTML = "";
       pills.forEach((p) => {
         const span = document.createElement("span");
@@ -808,6 +807,9 @@ class ClearBillController {
     });
 
     $("pasteCancelBtn").addEventListener("click", () => modal.classList.remove("open"));
+    modal.addEventListener("click", (e) => {
+      if (e.target === modal) modal.classList.remove("open");
+    });
     $("pasteImportBtn").addEventListener("click", () => {
       const raw = $("rawBillTextarea").value.trim();
       if (!raw) {
@@ -1060,6 +1062,19 @@ class ClearBillController {
   }
 
   bindBYOKControls() {
+    const settingsModal = $("settingsModal");
+    $("openSettingsBtn")?.addEventListener("click", () => settingsModal?.classList.add("open"));
+    $("settingsCloseBtn")?.addEventListener("click", () => settingsModal?.classList.remove("open"));
+    settingsModal?.addEventListener("click", (e) => {
+      if (e.target === settingsModal) settingsModal.classList.remove("open");
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        settingsModal?.classList.remove("open");
+        $("pasteModal")?.classList.remove("open");
+      }
+    });
+
     $("byokPresetSelect").addEventListener("change", (e) => {
       const [url, model] = e.target.value.split("|");
       $("byokBaseUrl").value = url;
@@ -1072,19 +1087,20 @@ class ClearBillController {
       const model = $("byokModel").value.trim();
       const apiKey = $("byokApiKey").value.trim();
       if (mode === "byok" && !apiKey && !baseUrl.includes("localhost")) {
-        this.showToast("BYOK mode requires an API key (or switch back to Zero-Key Local Engine).");
+        this.showToast("Add an API key for router mode, or switch back to local engine.");
         return;
       }
       this.runtime.setBYOKProfile({ mode, baseUrl, model, apiKey }, true);
       this.syncBYOKUI();
-      this.showToast(mode === "byok" ? `BYOK router saved (${model}).` : "Switched to Zero-Key Local Engine.");
+      settingsModal?.classList.remove("open");
+      this.showToast(mode === "byok" ? `Model router saved (${model}).` : "Using local browser engine.");
     });
 
     $("deleteByokBtn").addEventListener("click", () => {
       this.runtime.clearBYOKProfile();
       $("byokApiKey").value = "";
       this.syncBYOKUI();
-      this.showToast("Stored BYOK profile and key deleted from browser.");
+      this.showToast("Stored API key deleted.");
     });
   }
 
@@ -1095,8 +1111,8 @@ class ClearBillController {
     $("byokModel").value = p.model;
     $("byokApiKey").value = p.apiKey;
     const isByok = p.mode === "byok" && Boolean(p.apiKey);
-    $("runtimeModePill").textContent = isByok ? `BYOK: ${p.model}` : "Zero-key local";
-    $("byokSummaryTag").textContent = isByok ? `BYOK active (${p.model})` : "Zero-key active";
+    $("runtimeModePill").textContent = isByok ? p.model.split("/").pop() : "Local engine";
+    $("byokSummaryTag").textContent = isByok ? "BYOK active" : "Local active";
   }
 
   bindConformanceLab() {

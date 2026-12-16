@@ -4,16 +4,16 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ClearBill Desk | Browser medical bill auditor</title>
-  <meta name="description" content="Audit hospital bills for duplicate CPT codes, NCCI unbundling, and high markups inside your browser using Open Agentic Web MVP Profile 0.3." />
+  <meta name="description" content="Audit hospital bills for duplicate codes, unbundling, and high markups inside your browser without uploading personal records." />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Cpath d='M5 2.5h11.5L23.5 9.5V24a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 24V4A1.5 1.5 0 0 1 5 2.5Z' fill='%23fff' stroke='%2316181d' stroke-width='2'/%3E%3Cpath d='M16.5 2.5V9.5h7L16.5 2.5Z' fill='%230f5c54'/%3E%3Crect x='7' y='11.5' width='9' height='2.2' rx='1' fill='%2316181d'/%3E%3Crect x='7' y='15.8' width='12.5' height='2.2' rx='1' fill='%23b42318'/%3E%3Crect x='7' y='20.1' width='7' height='2.2' rx='1' fill='%230f5c54'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="./styles.css?v=5" />
+  <link rel="stylesheet" href="./styles.css?v=6" />
 </head>
 <body>
   <header class="topbar">
     <div class="topbar-inner">
       <div class="brand-group">
         <div class="brand-mark" aria-hidden="true">
-          <svg class="brand-svg" viewBox="0 0 28 28" width="26" height="26" fill="none">
+          <svg class="brand-svg" viewBox="0 0 28 28" width="25" height="25" fill="none">
             <path d="M5.5 2.5H16.5L23 9V24C23 24.8284 22.3284 25.5 21.5 25.5H5.5C4.67157 25.5 4 24.8284 4 24V4C4 3.17157 4.67157 2.5 5.5 2.5Z" fill="#ffffff" stroke="#16181d" stroke-width="1.8" stroke-linejoin="round"/>
             <path d="M16.5 2.5V9H23L16.5 2.5Z" fill="#0f5c54"/>
             <rect x="7.5" y="11.5" width="8.5" height="2" rx="1" fill="#16181d"/>
@@ -21,20 +21,20 @@
             <rect x="7.5" y="19.9" width="6.5" height="2" rx="1" fill="#0f5c54"/>
           </svg>
         </div>
-        <div class="brand-text">
-          <h1 class="brand-title">ClearBill Desk</h1>
-          <span class="brand-spec">OAW MVP 0.3</span>
-        </div>
+        <h1 class="brand-title">ClearBill Desk</h1>
       </div>
 
       <nav class="nav-tabs" role="tablist" aria-label="Workspace views">
-        <button class="nav-tab active" data-tab="desk" role="tab" aria-selected="true">Audit desk</button>
-        <button class="nav-tab" data-tab="telemetry" role="tab" aria-selected="false">Privacy and trace</button>
-        <button class="nav-tab" data-tab="conformance" role="tab" aria-selected="false">Conformance lab</button>
+        <button class="nav-tab active" data-tab="desk" role="tab" aria-selected="true">Audit</button>
+        <button class="nav-tab" data-tab="telemetry" role="tab" aria-selected="false">Privacy &amp; trace</button>
+        <button class="nav-tab" data-tab="conformance" role="tab" aria-selected="false">Conformance</button>
       </nav>
 
       <div class="topbar-right">
-        <span class="status-tag" id="runtimeModePill">Zero-key local</span>
+        <button id="openSettingsBtn" class="mode-btn" type="button" title="Configure optional model router (BYOK)">
+          <svg class="ic sm" viewBox="0 0 24 24"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+          <span id="runtimeModePill">Local engine</span>
+        </button>
         <a class="peer-link" href="https://faircare-reference-peer.ricardoramos3110.workers.dev/" target="_blank" rel="noopener">
           FairCare Peer
           <svg class="ic sm" viewBox="0 0 24 24"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
@@ -46,10 +46,8 @@
   <main class="page">
     <section class="desk-header" aria-label="ClearBill Desk summary">
       <div class="desk-header-copy">
-        <h2 class="desk-title">Audit hospital bills in your browser without uploading medical records.</h2>
-        <p class="desk-sub">
-          Your name, account number, and insurance ID stay inside local <code>sly_data</code>. Only anonymous CPT/HCPCS codes and US region cross to FairCare Peer (137-code catalog) after you approve.
-        </p>
+        <h2 class="desk-title">Audit hospital bills without uploading them.</h2>
+        <p class="desk-sub">Personal details stay in your browser. Only anonymous billing codes are checked against public rates.</p>
       </div>
       <div class="desk-actions">
         <button id="runAuditBtn" class="btn primary lg">
@@ -62,43 +60,40 @@
 
     <section class="ledger-strip" aria-label="Audit metrics">
       <div class="ledger-cell">
-        <div class="ledger-label">Total billed</div>
+        <div class="ledger-label">Billed</div>
         <div class="ledger-value" id="kpiBilled">$0.00</div>
-        <div class="ledger-hint" id="kpiLineCount">0 CPT lines</div>
+        <div class="ledger-hint" id="kpiLineCount">0 items</div>
       </div>
 
       <div class="ledger-cell">
-        <div class="ledger-label">FairCare reference</div>
+        <div class="ledger-label">Fair reference</div>
         <div class="ledger-value brand" id="kpiBenchmark">--</div>
-        <div class="ledger-hint" id="kpiPeerStatus">Run audit to fetch rates</div>
+        <div class="ledger-hint" id="kpiPeerStatus">Not audited yet</div>
       </div>
 
       <div class="ledger-cell savings-cell">
-        <div class="ledger-label">Disputable amount</div>
+        <div class="ledger-label">Disputable</div>
         <div class="ledger-value-row">
           <div class="ledger-value savings" id="kpiSavings">--</div>
           <span class="delta-tag" id="kpiSavingsPct" style="display:none;">0%</span>
         </div>
-        <div class="ledger-hint" id="kpiFlagCount">Duplicates, unbundling, and markups</div>
+        <div class="ledger-hint" id="kpiFlagCount">Ready</div>
       </div>
 
       <div class="ledger-cell">
-        <div class="ledger-label">Local sly_data vault</div>
-        <div class="ledger-value" id="kpiPrivateCount">0 fields</div>
-        <div class="ledger-hint">Blocked from peers and external models</div>
+        <div class="ledger-label">Private fields</div>
+        <div class="ledger-value" id="kpiPrivateCount">0 local</div>
+        <div class="ledger-hint">Never uploaded</div>
       </div>
     </section>
 
-    <!-- TAB 1: AUDIT DESK -->
+    <!-- TAB 1: AUDIT -->
     <section id="tab-desk" class="tab-panel active">
       <div class="main-grid">
         <div class="stack">
           <div class="panel">
             <div class="panel-head">
-              <div>
-                <h2 class="panel-title">Itemized statement and patient vault</h2>
-                <p class="muted">Select a sample statement, add lines, or uncheck charges to recalculate the disputed total.</p>
-              </div>
+              <h2 class="panel-title">Itemized statement</h2>
               <div class="btn-row" id="sampleButtons"></div>
             </div>
 
@@ -108,29 +103,28 @@
                 <input id="providerInput" class="input" type="text" />
               </div>
               <div class="field">
-                <label for="regionSelect">
-                  <span>US pricing region</span>
-                  <span class="peer-tag">non-PHI</span>
+                <label for="regionSelect" title="Anonymous US pricing region sent to FairCare Peer">
+                  <span>Region</span>
                 </label>
                 <select id="regionSelect" class="select">
-                  <option value="national">US National Avg (1.00x)</option>
-                  <option value="northeast">Northeast / High-Cost Metro (1.14x)</option>
+                  <option value="national">US national (1.00x)</option>
+                  <option value="northeast">Northeast (1.14x)</option>
                   <option value="west">West Coast (1.12x)</option>
                   <option value="midwest">Midwest (0.96x)</option>
                   <option value="south">South (0.94x)</option>
                 </select>
               </div>
               <div class="field">
-                <label for="patientNameInput">
+                <label for="patientNameInput" title="Kept in browser-local sly_data vault, never sent externally">
                   <span>Patient name</span>
-                  <span class="vault-tag">sly_data</span>
+                  <span class="vault-tag">Local</span>
                 </label>
                 <input id="patientNameInput" class="input" type="text" />
               </div>
               <div class="field">
-                <label for="memberIdInput">
+                <label for="memberIdInput" title="Kept in browser-local sly_data vault, never sent externally">
                   <span>Insurance ID</span>
-                  <span class="vault-tag">sly_data</span>
+                  <span class="vault-tag">Local</span>
                 </label>
                 <input id="memberIdInput" class="input" type="text" />
               </div>
@@ -142,10 +136,10 @@
                   <tr>
                     <th class="col-check" title="Include in dispute">✓</th>
                     <th class="col-cpt">Code</th>
-                    <th>Service description and findings</th>
+                    <th>Service</th>
                     <th class="num col-qty">Qty</th>
                     <th class="num col-money">Billed</th>
-                    <th class="num col-money">FairCare ref</th>
+                    <th class="num col-money">Ref</th>
                     <th class="num col-money">Disputed</th>
                   </tr>
                 </thead>
@@ -154,147 +148,88 @@
             </div>
 
             <div class="add-line-bar">
-              <input id="newCptInput" class="input mono" placeholder="CPT/HCPCS (93000, J2405)" aria-label="CPT or HCPCS billing code" />
-              <input id="newDescInput" class="input" placeholder="Custom service description" aria-label="Service description" />
-              <input id="newAmtInput" class="input mono" type="number" min="1" placeholder="Amount ($)" aria-label="Billed amount" />
-              <button id="addLineBtn" class="btn sm">Add line</button>
+              <input id="newCptInput" class="input mono" placeholder="Code" aria-label="CPT or HCPCS billing code" />
+              <input id="newDescInput" class="input" placeholder="Service description" aria-label="Service description" />
+              <input id="newAmtInput" class="input mono" type="number" min="1" placeholder="$ Amount" aria-label="Billed amount" />
+              <button id="addLineBtn" class="btn sm">Add</button>
               <button id="clearWorkspaceBtn" class="btn sm danger">Clear</button>
             </div>
           </div>
 
           <div class="panel">
             <div class="panel-head">
-              <div>
-                <h2 class="panel-title">Billed charges vs. FairCare reference rates</h2>
-                <p class="muted">Line-by-line comparison returned across origins from FairCare MCP.</p>
-              </div>
+              <h2 class="panel-title">Price comparison</h2>
               <span class="status-tag neutral" id="chartBadge">Ready</span>
             </div>
             <div class="chart-legend">
-              <span><i class="dot billed"></i>Hospital billed</span>
-              <span><i class="dot fair"></i>FairCare reference</span>
+              <span><i class="dot billed"></i>Billed</span>
+              <span><i class="dot fair"></i>Reference</span>
             </div>
             <div id="savingsBreakdown" class="breakdown-strip" style="display:none;"></div>
             <div id="cruseChart" class="chart-bars">
-              <p class="muted">Run the audit to compare each CPT/HCPCS line against public reference rates.</p>
+              <p class="muted">Run audit to compare each charge against public reference rates.</p>
             </div>
           </div>
         </div>
 
         <div class="stack">
           <div class="panel">
-            <div class="panel-head">
-              <div>
-                <h2 class="panel-title">Audit pipeline</h2>
-                <p class="muted">Runs local Neuro SAN agents first, then requests consent before calling FairCare Peer.</p>
-              </div>
+            <div class="panel-head compact">
+              <h2 class="panel-title">Audit</h2>
             </div>
 
-            <div class="pipeline" id="agentPipeline">
+            <div class="pipeline" id="agentPipeline" aria-label="Audit progress">
               <div class="pipe-step" data-step="read">
-                <div class="pipe-num">01</div>
-                <div class="pipe-name">Read bill</div>
-                <div class="pipe-sub">Local action</div>
+                <span class="pipe-num">1</span>
+                <span class="pipe-name">Read</span>
               </div>
               <div class="pipe-step" data-step="auditor">
-                <div class="pipe-num">02</div>
-                <div class="pipe-name">Local audit</div>
-                <div class="pipe-sub">Duplicates and math</div>
+                <span class="pipe-num">2</span>
+                <span class="pipe-name">Audit</span>
               </div>
               <div class="pipe-step" data-step="peer">
-                <div class="pipe-num">03</div>
-                <div class="pipe-name">FairCare Peer</div>
-                <div class="pipe-sub">Cross-origin MCP</div>
+                <span class="pipe-num">3</span>
+                <span class="pipe-name">Rates</span>
               </div>
               <div class="pipe-step" data-step="drafter">
-                <div class="pipe-num">04</div>
-                <div class="pipe-name">Draft letter</div>
-                <div class="pipe-sub">Redacted locally</div>
+                <span class="pipe-num">4</span>
+                <span class="pipe-name">Draft</span>
               </div>
-            </div>
-
-            <div class="ask-row">
-              <input id="queryInput" class="input" placeholder="Ask: check duplicates, CPT 36415, or clear workspace" aria-label="Follow-up audit question" />
-              <button id="askAgentBtn" class="btn">Ask</button>
-            </div>
-            <div class="quick-prompts" aria-label="Quick agent prompts">
-              <button type="button" class="prompt-chip" data-prompt="Only check duplicates and math locally">Only duplicates</button>
-              <button type="button" class="prompt-chip" data-prompt="Explain NCCI bundling for CPT 36415">Explain CPT 36415</button>
-              <button type="button" class="prompt-chip" data-prompt="Export the dispute packet">Export packet (HITL)</button>
             </div>
 
             <div id="agentSummaryBox" class="summary-box">
-              Ready. Select <strong>Run audit</strong> to check this statement locally and request consent to query <strong>FairCare Reference Peer</strong>.
+              Select <strong>Run audit</strong> to check charges and draft a dispute letter.
+            </div>
+
+            <div class="ask-row">
+              <input id="queryInput" class="input" placeholder="Ask about a code or rule..." aria-label="Follow-up audit question" />
+              <button id="askAgentBtn" class="btn">Ask</button>
+            </div>
+            <div class="quick-prompts" aria-label="Quick prompts">
+              <button type="button" class="prompt-chip" data-prompt="Only check duplicates and math locally">Duplicates only</button>
+              <button type="button" class="prompt-chip" data-prompt="Explain NCCI bundling for CPT 36415">Explain 36415</button>
+              <button type="button" class="prompt-chip" data-prompt="Export the dispute packet">Export packet</button>
             </div>
           </div>
 
           <div class="panel">
             <div class="panel-head">
-              <div>
-                <h2 class="panel-title">Dispute letter</h2>
-                <p class="muted">Personal details stay replaced with <code>[REDACTED_*]</code> tokens until local export.</p>
-              </div>
+              <h2 class="panel-title">Dispute letter</h2>
               <label class="toggle-check">
                 <input id="rehydrateToggle" type="checkbox" />
-                Show local PII
+                Include personal info
               </label>
             </div>
             <div class="letter-paper">
-              <textarea id="disputeLetterArea" class="textarea" rows="12" placeholder="Run an audit to draft an itemized hospital billing dispute and No Surprises Act letter."></textarea>
+              <textarea id="disputeLetterArea" class="textarea" rows="13" placeholder="Run audit to draft a hospital billing dispute letter."></textarea>
             </div>
             <div class="btn-row spread" style="margin-top: 12px;">
               <div class="btn-row">
-                <button id="copyLetterBtn" class="btn sm">Copy letter</button>
+                <button id="copyLetterBtn" class="btn sm">Copy</button>
                 <button id="printLetterBtn" class="btn sm">Print / PDF</button>
               </div>
-              <button id="exportPacketBtn" class="btn primary sm">Export packet (confirm)</button>
+              <button id="exportPacketBtn" class="btn primary sm">Export packet</button>
             </div>
-          </div>
-
-          <div class="panel">
-            <details class="settings-box">
-              <summary>
-                <span>Inference router (BYOK)</span>
-                <span class="status-tag neutral" id="byokSummaryTag">Zero-key active</span>
-              </summary>
-              <p class="muted" style="margin: 10px 0 12px;">
-                ClearBill Desk runs locally without an API key. You can also connect Mozilla Otari, OpenAI, OpenRouter, or local Ollama. API keys stay in browser <code>localStorage</code> and never cross to peer sites.
-              </p>
-              <div class="settings-grid">
-                <div class="field">
-                  <label for="byokModeSelect"><span>Inference mode</span></label>
-                  <select id="byokModeSelect" class="select">
-                    <option value="local">Zero-key local browser engine (default)</option>
-                    <option value="byok">Bring your own key (OpenAI-compatible router)</option>
-                  </select>
-                </div>
-                <div class="field">
-                  <label for="byokPresetSelect"><span>Router preset</span></label>
-                  <select id="byokPresetSelect" class="select">
-                    <option value="https://api.otari.ai/api/v1|alibaba/qwen3-235b-a22b-instruct-2507">Mozilla Otari (api.otari.ai)</option>
-                    <option value="https://api.openai.com/v1|gpt-4o-mini">OpenAI (api.openai.com)</option>
-                    <option value="https://openrouter.ai/api/v1|openai/gpt-4o-mini">OpenRouter (openrouter.ai)</option>
-                    <option value="http://localhost:11434/v1|llama3.2">Ollama local (localhost:11434)</option>
-                  </select>
-                </div>
-                <div class="field">
-                  <label for="byokBaseUrl"><span>Router base URL</span></label>
-                  <input id="byokBaseUrl" class="input mono" type="url" value="https://api.otari.ai/api/v1" />
-                </div>
-                <div class="field">
-                  <label for="byokModel"><span>Model name</span></label>
-                  <input id="byokModel" class="input mono" type="text" value="alibaba/qwen3-235b-a22b-instruct-2507" />
-                </div>
-                <div class="field">
-                  <label for="byokApiKey"><span>API key (stored in this browser only)</span></label>
-                  <input id="byokApiKey" class="input mono" type="password" placeholder="sk-... or router key" />
-                </div>
-                <div class="btn-row">
-                  <button id="saveByokBtn" class="btn primary sm">Save router settings</button>
-                  <button id="deleteByokBtn" class="btn danger sm">Delete stored key</button>
-                </div>
-              </div>
-            </details>
           </div>
         </div>
       </div>
@@ -306,19 +241,19 @@
         <div class="panel">
           <div class="panel-head">
             <div>
-              <h2 class="panel-title">Local sly_data firewall (MVP 0.3 sections 2.1 and 5)</h2>
-              <p class="muted">Patient fields stay in the local vault on the left. Only allowlisted non-sensitive fields on the right cross to FairCare Peer.</p>
+              <h2 class="panel-title">Local sly_data firewall</h2>
+              <p class="muted">Left: private fields kept in this browser. Right: anonymous fields allowed across origins.</p>
             </div>
-            <span class="status-tag">Deny-by-default active</span>
+            <span class="status-tag">Deny-by-default</span>
           </div>
           <div class="diff-grid">
             <div>
-              <div class="code-label">Browser-local sly_data vault (never sent)</div>
+              <div class="code-label">Local vault (never sent)</div>
               <pre id="slyVaultPre" class="code-panel">{}</pre>
             </div>
             <div>
-              <div class="code-label">Cross-origin outbound boundary log</div>
-              <pre id="slyBoundaryPre" class="code-panel">No cross-origin transfers yet. Run an audit to inspect outbound filtering.</pre>
+              <div class="code-label">Outbound boundary log</div>
+              <pre id="slyBoundaryPre" class="code-panel">No cross-origin calls yet.</pre>
             </div>
           </div>
         </div>
@@ -327,38 +262,38 @@
           <div class="panel-head">
             <div>
               <h2 class="panel-title">Execution trace</h2>
-              <p class="muted">Every agent call, origin check, consent decision, site action receipt, and MCP tool request, with API keys redacted.</p>
+              <p class="muted">Agent calls, origin checks, consent decisions, and MCP requests.</p>
             </div>
-            <button id="resetConsentBtn" class="btn sm">Reset session consents</button>
+            <button id="resetConsentBtn" class="btn sm">Reset consents</button>
           </div>
           <div id="traceList" class="trace-list">
-            <p class="muted">No execution events yet. Run an audit in the Audit desk tab.</p>
+            <p class="muted">No events yet. Run an audit in the Audit tab.</p>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- TAB 3: CONFORMANCE LAB -->
+    <!-- TAB 3: CONFORMANCE -->
     <section id="tab-conformance" class="tab-panel">
       <div class="main-grid">
         <div class="panel">
           <div class="panel-head">
             <div>
-              <h2 class="panel-title">MVP 0.3 interoperability checks (section 6)</h2>
-              <p class="muted">Positive and negative assertions executed in your browser against <code>packages/oaw-core</code>.</p>
+              <h2 class="panel-title">OAW MVP 0.3 self-checks</h2>
+              <p class="muted">Seven positive and negative checks executed against <code>packages/oaw-core</code>.</p>
             </div>
-            <button id="runConformanceBtn" class="btn primary sm">Run all 7 checks</button>
+            <button id="runConformanceBtn" class="btn primary sm">Run 7 checks</button>
           </div>
           <div id="conformanceResults" class="check-list">
-            <p class="muted">Select <strong>Run all 7 checks</strong> to test Neuro SAN schema validation, malformed network rejection, cycle detection, budget limits, denied origin blocking, sly_data isolation, and BYOK key redaction.</p>
+            <p class="muted">Select <strong>Run 7 checks</strong> to verify schema validation, cycle detection, budgets, origin consent, <code>sly_data</code> isolation, and key redaction.</p>
           </div>
         </div>
 
         <div class="panel">
           <div class="panel-head">
             <div>
-              <h2 class="panel-title">Peer manifest validator and live runner</h2>
-              <p class="muted">Paste any CORS-enabled <code>agent-manifest.json</code> URL to validate MVP 0.3 conformance, discover MCP tools, and test cross-origin execution live.</p>
+              <h2 class="panel-title">Peer manifest validator</h2>
+              <p class="muted">Validate any CORS-enabled <code>agent-manifest.json</code> and test its MCP tools live.</p>
             </div>
           </div>
           <div class="ask-row" style="margin-bottom: 10px;">
@@ -371,51 +306,104 @@
           </div>
           <div id="peerValidationBadge" style="margin-bottom: 10px;"></div>
           <div id="peerLiveBox" class="peer-live-box" style="display: none;">
-            <div class="code-label">Run live cross-origin query against validated peer (consent gated)</div>
+            <div class="code-label">Live cross-origin query</div>
             <div class="ask-row">
-              <input id="peerLiveQuery" class="input" placeholder="Enter an anonymous query for this peer network" aria-label="Live peer query" />
-              <button id="peerRunLiveBtn" class="btn primary sm">Test peer live</button>
+              <input id="peerLiveQuery" class="input" placeholder="Anonymous query for this peer" aria-label="Live peer query" />
+              <button id="peerRunLiveBtn" class="btn primary sm">Test peer</button>
             </div>
           </div>
-          <pre id="peerInspectOutput" class="code-panel">Select "Validate" to fetch and check a peer agent-manifest.json, its Neuro SAN network, and public MCP tools.</pre>
+          <pre id="peerInspectOutput" class="code-panel">Select Validate to check a peer manifest, network graph, and MCP tools.</pre>
         </div>
       </div>
     </section>
   </main>
 
   <footer class="footer">
-    <span>ClearBill Desk | Open Agentic Web Challenge (MVP 0.3) | MIT license</span>
+    <span>ClearBill Desk · OAW MVP 0.3 · MIT</span>
     <div class="footer-links">
       <a href="./agent-manifest.json" target="_blank" rel="noopener">agent-manifest.json</a>
-      <a href="./clearbill_desk.network.json" target="_blank" rel="noopener">clearbill_desk.network.json</a>
+      <a href="./clearbill_desk.network.json" target="_blank" rel="noopener">network.json</a>
       <a href="./links.json" target="_blank" rel="noopener">links.json</a>
       <a href="./.well-known/agent-card.json" target="_blank" rel="noopener">agent-card.json</a>
       <a href="https://github.com/rickramoso/clearbill-desk" target="_blank" rel="noopener">GitHub</a>
     </div>
   </footer>
 
+  <!-- MODEL / BYOK SETTINGS MODAL -->
+  <div id="settingsModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="modal">
+      <div class="modal-top">
+        <div>
+          <div class="modal-kicker">Model settings</div>
+          <h3 id="settingsTitle">Inference router (optional)</h3>
+        </div>
+        <span class="status-tag neutral" id="byokSummaryTag">Local active</span>
+      </div>
+      <p class="muted" style="margin: 0 0 14px;">
+        ClearBill runs locally with no API key. Add a router key to use an external model; keys stay in this browser.
+      </p>
+      <div class="settings-grid">
+        <div class="field">
+          <label for="byokModeSelect"><span>Mode</span></label>
+          <select id="byokModeSelect" class="select">
+            <option value="local">Local browser engine (no key)</option>
+            <option value="byok">Bring your own key (OpenAI-compatible)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="byokPresetSelect"><span>Preset</span></label>
+          <select id="byokPresetSelect" class="select">
+            <option value="https://api.otari.ai/api/v1|alibaba/qwen3-235b-a22b-instruct-2507">Mozilla Otari (api.otari.ai)</option>
+            <option value="https://api.openai.com/v1|gpt-4o-mini">OpenAI (api.openai.com)</option>
+            <option value="https://openrouter.ai/api/v1|openai/gpt-4o-mini">OpenRouter (openrouter.ai)</option>
+            <option value="http://localhost:11434/v1|llama3.2">Ollama local (localhost:11434)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="byokBaseUrl"><span>Base URL</span></label>
+          <input id="byokBaseUrl" class="input mono" type="url" value="https://api.otari.ai/api/v1" />
+        </div>
+        <div class="field">
+          <label for="byokModel"><span>Model</span></label>
+          <input id="byokModel" class="input mono" type="text" value="alibaba/qwen3-235b-a22b-instruct-2507" />
+        </div>
+        <div class="field">
+          <label for="byokApiKey"><span>API key (browser only)</span></label>
+          <input id="byokApiKey" class="input mono" type="password" placeholder="sk-..." />
+        </div>
+      </div>
+      <div class="modal-actions spread">
+        <button id="deleteByokBtn" class="btn danger sm" type="button">Delete key</button>
+        <div class="btn-row">
+          <button id="settingsCloseBtn" class="btn sm" type="button">Close</button>
+          <button id="saveByokBtn" class="btn primary sm" type="button">Save settings</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- IMPORT PDF OR RAW BILL MODAL -->
   <div id="pasteModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="pasteTitle">
     <div class="modal">
-      <div class="modal-kicker">100% browser-local parser and PHI scrubber</div>
-      <h3 id="pasteTitle">Import a PDF, CSV, or raw itemized bill</h3>
-      <p class="muted">Drop a hospital bill PDF or paste text lines with 5-digit CPT or HCPCS codes (e.g. <code>99284</code>, <code>A0427</code>, <code>J2405</code>) and dollar amounts. Files stay in browser memory with zero uploads, and personal details move into local <code>sly_data</code> before parsing.</p>
+      <div class="modal-kicker">Browser-local import</div>
+      <h3 id="pasteTitle">Import a PDF, CSV, or bill text</h3>
+      <p class="muted">Files stay in browser memory with zero uploads. Personal details are scrubbed locally before parsing.</p>
       <div id="pdfDropzone" class="dropzone" tabindex="0" role="button" aria-label="Upload PDF, CSV, or text medical bill">
         <input id="billFileInput" type="file" accept=".pdf,.txt,.csv,application/pdf,text/plain,text/csv" hidden />
         <div class="dropzone-main">
-          <strong>Drop a .pdf, .csv, or .txt statement here</strong> or click to browse
+          <strong>Drop a .pdf, .csv, or .txt bill</strong> or click to browse
         </div>
-        <div class="dropzone-sub" id="dropzoneStatus">Parsed locally in your browser (0 bytes uploaded)</div>
+        <div class="dropzone-sub" id="dropzoneStatus">0 bytes uploaded</div>
       </div>
       <div id="scannedPdfNotice" class="scanned-alert" style="display:none;" role="alert"></div>
       <div class="btn-row spread" style="margin: 10px 0 6px;">
-        <span class="muted" style="font-size: 12px;">Need a test PDF?</span>
-        <button id="downloadSamplePdfBtn" type="button" class="btn sm">Download sample hospital bill .pdf</button>
+        <span class="muted" style="font-size: 12px;">Need a test file?</span>
+        <button id="downloadSamplePdfBtn" type="button" class="btn sm">Download sample .pdf</button>
       </div>
-      <textarea id="rawBillTextarea" class="textarea" rows="7" placeholder="Patient: Jordan Rivera&#10;Member ID: UHC-55419022&#10;99284 Emergency Dept Level 4 $3400&#10;93000 Electrocardiogram Complete $420&#10;93000 Electrocardiogram Complete $420&#10;80053 Comprehensive Metabolic Panel $390&#10;36415 Routine Venipuncture $175"></textarea>
+      <textarea id="rawBillTextarea" class="textarea" rows="6" placeholder="Patient: Jordan Rivera&#10;Member ID: UHC-55419022&#10;99284 Emergency Dept Level 4 $3400&#10;93000 Electrocardiogram Complete $420&#10;93000 Electrocardiogram Complete $420&#10;80053 Comprehensive Metabolic Panel $390&#10;36415 Routine Venipuncture $175"></textarea>
       <div class="modal-actions">
         <button id="pasteCancelBtn" class="btn">Cancel</button>
-        <button id="pasteImportBtn" class="btn primary">Scrub PII and load lines</button>
+        <button id="pasteImportBtn" class="btn primary">Load lines</button>
       </div>
     </div>
   </div>
@@ -423,20 +411,20 @@
   <!-- ORIGIN CONSENT MODAL -->
   <div id="consentModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="consentTitle">
     <div class="modal">
-      <div class="modal-kicker">Cross-origin consent gate</div>
-      <h3 id="consentTitle">Allow contact with external peer site?</h3>
-      <p class="muted">ClearBill Desk asks before contacting another origin. Your patient <code>sly_data</code> and any stored BYOK API key never leave this tab.</p>
+      <div class="modal-kicker">External site permission</div>
+      <h3 id="consentTitle">Check rates on FairCare Peer?</h3>
+      <p class="muted">Personal details and API keys never leave this browser.</p>
       <div class="modal-meta">
-        <div><strong>Destination origin:</strong> <code id="consentOrigin"></code></div>
-        <div><strong>Target network:</strong> <code id="consentTarget"></code></div>
+        <div><strong>Site:</strong> <code id="consentOrigin"></code></div>
+        <div><strong>Network:</strong> <code id="consentTarget"></code></div>
         <div><strong>Purpose:</strong> <span id="consentPurpose"></span></div>
-        <div><strong>Outbound preview:</strong> <code id="consentPreview"></code></div>
-        <div><strong>Stripped local sly_data:</strong> <span id="consentStripped" class="status-tag"></span></div>
+        <div><strong>Sending:</strong> <code id="consentPreview"></code></div>
+        <div><strong>Kept local:</strong> <span id="consentStripped" class="status-tag"></span></div>
       </div>
       <div class="modal-actions">
         <button id="consentDenyBtn" class="btn danger">Decline</button>
         <button id="consentOnceBtn" class="btn">Allow once</button>
-        <button id="consentSessionBtn" class="btn primary">Allow for this session</button>
+        <button id="consentSessionBtn" class="btn primary">Allow this session</button>
       </div>
     </div>
   </div>
@@ -444,8 +432,8 @@
   <!-- HITL IRREVERSIBLE ACTION MODAL -->
   <div id="confirmModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
     <div class="modal">
-      <div class="modal-kicker danger">Irreversible action. Human approval required.</div>
-      <h3 id="confirmTitle">Confirm action execution</h3>
+      <div class="modal-kicker danger">Confirmation required</div>
+      <h3 id="confirmTitle">Confirm action</h3>
       <p class="muted" id="confirmDesc"></p>
       <div class="modal-meta">
         <div><strong>Action:</strong> <code id="confirmActionName"></code></div>
@@ -455,13 +443,13 @@
       </div>
       <div class="modal-actions">
         <button id="confirmCancelBtn" class="btn">Cancel</button>
-        <button id="confirmApproveBtn" class="btn primary">Confirm and run</button>
+        <button id="confirmApproveBtn" class="btn primary">Confirm</button>
       </div>
     </div>
   </div>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script type="module" src="./app.js?v=5"></script>
+  <script type="module" src="./app.js?v=6"></script>
 </body>
 </html>

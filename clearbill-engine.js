@@ -218,13 +218,13 @@ export function composeDisputeDraft({ query, workspace, mergedAudit, peerOutcome
       : "";
 
   const summaryParts = [
-    `Audited **${mergedAudit.lineFindings.length} line items** totaling **$${mergedAudit.totalBilled.toLocaleString("en-US", { minimumFractionDigits: 2 })}**.`,
+    `Audited **${mergedAudit.lineFindings.length} items** ($${mergedAudit.totalBilled.toLocaleString("en-US", { minimumFractionDigits: 2 })}).`,
     flagged.length > 0
-      ? `Flagged **${flagged.length} disputable charges** with estimated savings of **$${mergedAudit.potentialSavings.toLocaleString("en-US", { minimumFractionDigits: 2 })}** (FairCare benchmark${regionNote}: $${mergedAudit.totalBenchmark.toLocaleString("en-US", { minimumFractionDigits: 2 })}).`
-      : "No billing anomalies or excess markups exceeded thresholds.",
+      ? `Flagged **${flagged.length} lines** with **$${mergedAudit.potentialSavings.toLocaleString("en-US", { minimumFractionDigits: 2 })}** disputable against FairCare rates${regionNote} ($${mergedAudit.totalBenchmark.toLocaleString("en-US", { minimumFractionDigits: 2 })}).`
+      : "No duplicates, bundling conflicts, or excess markups found.",
     peerOutcome
-      ? `Benchmarked live across origins via **FairCare Reference Peer** (${mergedAudit.benchmarkedCount}/${mergedAudit.lineFindings.length} codes matched in catalog) with **zero patient PHI transmitted**.`
-      : `Cross-origin peer lookup skipped (${peerError || "not requested"}); local duplicate and arithmetic audit completed.`
+      ? `Matched ${mergedAudit.benchmarkedCount}/${mergedAudit.lineFindings.length} codes via FairCare Peer with zero personal data sent.`
+      : `Peer lookup skipped (${peerError || "not requested"}); local duplicate and math checks finished.`
   ];
 
   if (query && !/full.*audit|run.*audit/i.test(query)) {

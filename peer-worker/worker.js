@@ -704,46 +704,45 @@ function renderHomePage() {
 </head>
 <body>
   <div class="wrap">
-    <div class="kicker">Open Agentic Web MVP 0.3 | Cross-origin peer and public MCP</div>
+    <div class="kicker">OAW MVP 0.3 · Public MCP peer</div>
     <h1>FairCare Reference Peer</h1>
-    <p class="muted">Public, read-only medical CPT &amp; HCPCS Level II benchmark, NCCI bundling checker, and patient rights node. Caller sites such as <a href="https://clearbill-desk.ricardoramos3110.workers.dev/">ClearBill Desk</a> fetch this manifest over CORS without sending patient identifiers.</p>
+    <p class="muted">Public CPT and HCPCS reference rates, NCCI bundling rules, and patient billing rights. Used by <a href="https://clearbill-desk.ricardoramos3110.workers.dev/">ClearBill Desk</a> without receiving personal data.</p>
 
     <div class="stats">
-      <div class="stat"><div class="stat-k">CPT &amp; HCPCS codes</div><div class="stat-v">${CATALOG_COUNT}</div></div>
-      <div class="stat"><div class="stat-k">NCCI bundling rules</div><div class="stat-v">${NCCI_BUNDLING_RULES.length}</div></div>
-      <div class="stat"><div class="stat-k">US pricing regions</div><div class="stat-v">${Object.keys(REGION_FACTORS).length}</div></div>
-      <div class="stat"><div class="stat-k">Patient PHI accepted</div><div class="stat-v">0 bytes</div></div>
+      <div class="stat"><div class="stat-k">Billing codes</div><div class="stat-v">${CATALOG_COUNT}</div></div>
+      <div class="stat"><div class="stat-k">NCCI rules</div><div class="stat-v">${NCCI_BUNDLING_RULES.length}</div></div>
+      <div class="stat"><div class="stat-k">US regions</div><div class="stat-v">${Object.keys(REGION_FACTORS).length}</div></div>
+      <div class="stat"><div class="stat-k">Patient data accepted</div><div class="stat-v">0 bytes</div></div>
     </div>
 
     <div class="links">
       <a href="/agent-manifest.json">agent-manifest.json</a>
-      <a href="/faircare_tariff.network.json">faircare_tariff.network.json</a>
+      <a href="/faircare_tariff.network.json">network.json</a>
       <a href="/links.json">links.json</a>
-      <a href="/.well-known/agent-card.json">.well-known/agent-card.json</a>
+      <a href="/.well-known/agent-card.json">agent-card.json</a>
       <a href="/tariff-data.json">tariff-data.json</a>
     </div>
 
     <div class="card">
-      <h2>Live public MCP test (POST /mcp)</h2>
-      <p class="muted">Call JSON-RPC 2.0 <code>tools/call</code> (<code>lookup_cpt_rate</code>) with CPT, HCPCS, and regional pricing directly from this browser.</p>
+      <h2>Live MCP test (POST /mcp)</h2>
       <div class="toolbar">
         <select id="mcpRegion">${regionOptions}</select>
-        <button id="testBtn">Run MCP lookup (99284, 70450, A0427, J2405, 36415)</button>
+        <button id="testBtn">Test lookup (5 sample codes)</button>
       </div>
-      <pre id="out">Select the button above to call POST /mcp.</pre>
+      <pre id="out">Select Test lookup to call POST /mcp.</pre>
     </div>
 
     <div class="card">
-      <h2>Public CPT &amp; HCPCS reference catalog (USD)</h2>
+      <h2>Reference catalog (USD)</h2>
       <div class="toolbar">
-        <input id="searchInput" type="search" placeholder="Filter by CPT/HCPCS code or service name (e.g. MRI, A0427, 80053)..." />
+        <input id="searchInput" type="search" placeholder="Search code or service (e.g. MRI, A0427, 80053)..." />
         <select id="catFilter"><option value="">All categories (${categories.length})</option>${categoryOptions}</select>
         <select id="tableRegion">${regionOptions}</select>
       </div>
-      <div class="muted" id="rowCount" style="margin-bottom: 10px; font-size: 12px;">Showing ${CATALOG_COUNT} of ${CATALOG_COUNT} codes</div>
+      <div class="muted" id="rowCount" style="margin-bottom: 10px; font-size: 12px;">${CATALOG_COUNT} of ${CATALOG_COUNT} codes</div>
       <div class="table-scroll">
         <table>
-          <thead><tr><th>Code</th><th>Service</th><th>Category</th><th class="num">Medicare est.</th><th class="num">FairCare ref</th></tr></thead>
+          <thead><tr><th>Code</th><th>Service</th><th>Category</th><th class="num">Medicare</th><th class="num">FairCare</th></tr></thead>
           <tbody id="tariffBody">${rows}</tbody>
         </table>
       </div>
