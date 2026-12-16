@@ -15,6 +15,7 @@ import { registerClearBillLocalExecutors } from "../clearbill-engine.js";
 import { SAMPLE_BILLS } from "../sample-bills.js";
 import {
   extractTextFromPdfBytes,
+  inspectPdfBytes,
   parseBillText,
   generateSampleHospitalBillPdfBytes
 } from "../bill-parser.js";
@@ -92,13 +93,33 @@ test("FairCare Peer MCP JSON-RPC 2.0 protocol: initialize, tools/list, and all 3
       jsonrpc: "2.0",
       id: 3,
       method: "tools/call",
-      params: { name: "lookup_cpt_rate", arguments: { codes: ["99284", "36415", "00000", "00000", "__proto__"] } }
+      params: { name: "lookup_cpt_rate", arguments: { codes: ["99284", "36415", "A0427", "j2405", "00000", "00000", "__proto__"], region: "national" } }
     }
   });
   const rateJson = await rateRes.json();
   assert.equal(rateJson.result.structuredContent.benchmarks["99284"].fairRate, 780);
   assert.equal(rateJson.result.structuredContent.benchmarks["36415"].fairRate, 15);
+  assert.equal(rateJson.result.structuredContent.benchmarks["A0427"].fairRate, 850);
+  assert.equal(rateJson.result.structuredContent.benchmarks["J2405"].fairRate, 14);
+  assert.ok(rateJson.result.structuredContent.catalogSize >= 100);
   assert.deepEqual(rateJson.result.structuredContent.unknownCodes, ["00000", "__proto__"]);
+
+  // Verify regional GPCI-style pricing adjustments
+  const neRes = await reqPeer("/mcp", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: {
+      jsonrpc: "2.0",
+      id: "3b",
+      method: "tools/call",
+      params: { name: "lookup_cpt_rate", arguments: { codes: ["99284", "A0427"], region: "northeast" } }
+    }
+  });
+  const neJson = await neRes.json();
+  assert.equal(neJson.result.structuredContent.region, "northeast");
+  assert.equal(neJson.result.structuredContent.regionFactor, 1.14);
+  assert.equal(neJson.result.structuredContent.benchmarks["99284"].fairRate, Math.round(780 * 1.14));
+  assert.equal(neJson.result.structuredContent.benchmarks["A0427"].fairRate, Math.round(850 * 1.14));
 
   const ncciRes = await reqPeer("/mcp", {
     method: "POST",
@@ -107,11 +128,11 @@ test("FairCare Peer MCP JSON-RPC 2.0 protocol: initialize, tools/list, and all 3
       jsonrpc: "2.0",
       id: 4,
       method: "tools/call",
-      params: { name: "check_bundling_rules", arguments: { codes: ["99284", "36415", "96372"] } }
+      params: { name: "check_bundling_rules", arguments: { codes: ["99284", "36415", "96372", "80053", "80048", "94760"] } }
     }
   });
   const ncciJson = await ncciRes.json();
-  assert.equal(ncciJson.result.structuredContent.conflicts.length, 2);
+  assert.equal(ncciJson.result.structuredContent.conflicts.length, 4);
 
   const rightsRes = await reqPeer("/mcp", {
     method: "POST",
@@ -124,7 +145,7 @@ test("FairCare Peer MCP JSON-RPC 2.0 protocol: initialize, tools/list, and all 3
     }
   });
   const rightsJson = await rightsRes.json();
-  assert.equal(rightsJson.result.structuredContent.protections.length, 3);
+  assert.equal(rightsJson.result.structuredContent.protections.length, 4);
 });
 
 test("FairCare Peer MCP adversarial & boundary checks: bad JSON, oversized body, >100 codes, non-array, wrong method", async () => {
@@ -194,6 +215,9 @@ test("FairCare Peer MCP adversarial & boundary checks: bad JSON, oversized body,
 test("FairCare Peer massive fuzz (200 randomized MCP queries): zero errors & NCCI bundling duality", async () => {
   const tariff = await (await reqPeer("/tariff-data.json")).json();
   const knownCodes = Object.keys(tariff.rates);
+  const regionKeys = Object.keys(tariff.regions);
+  assert.ok(knownCodes.length >= 100, "Catalog must have 100+ CPT/HCPCS codes");
+  assert.ok(tariff.bundlingRules.length >= 10, "Must have 10+ NCCI bundling rules");
 
   let s = 13372026;
   const rng = () => {
@@ -209,17 +233,20 @@ test("FairCare Peer massive fuzz (200 randomized MCP queries): zero errors & NCC
     for (let j = 0; j < count; j++) {
       const r = rng();
       if (r < 0.7) codes.push(knownCodes[Math.floor(rng() * knownCodes.length)]);
-      else if (r < 0.9) codes.push(String(10000 + Math.floor(rng() * 89999)));
+      else if (r < 0.85) codes.push(String(10000 + Math.floor(rng() * 89999)));
+      else if (r < 0.92) codes.push(`J${1000 + Math.floor(rng() * 8999)}`);
       else codes.push(["__proto__", "constructor", "", "ABC", "999999999"][Math.floor(rng() * 5)]);
     }
+    const region = regionKeys[Math.floor(rng() * regionKeys.length)];
 
     const rateRes = await reqPeer("/mcp", {
       method: "POST",
-      body: { jsonrpc: "2.0", id: `r-${i}`, method: "tools/call", params: { name: "lookup_cpt_rate", arguments: { codes } } }
+      body: { jsonrpc: "2.0", id: `r-${i}`, method: "tools/call", params: { name: "lookup_cpt_rate", arguments: { codes, region } } }
     });
     assert.equal(rateRes.status, 200);
     const rateJson = await rateRes.json();
     assert.equal(rateJson.error, undefined);
+    assert.equal(rateJson.result.structuredContent.region, region);
 
     const ncciRes = await reqPeer("/mcp", {
       method: "POST",
@@ -229,11 +256,15 @@ test("FairCare Peer massive fuzz (200 randomized MCP queries): zero errors & NCC
     const ncciJson = await ncciRes.json();
     const conflicts = ncciJson.result.structuredContent.conflicts;
 
-    const cleanSet = new Set(codes.filter((c) => /^\d{5}$/.test(c)));
-    const expect36415 = cleanSet.has("36415") && ["80053", "85025", "99284", "99285"].some((p) => cleanSet.has(p));
-    const expect96372 = cleanSet.has("96372") && ["99284", "99285"].some((p) => cleanSet.has(p));
-    assert.equal(conflicts.some((c) => c.secondaryCode === "36415"), expect36415);
-    assert.equal(conflicts.some((c) => c.secondaryCode === "96372"), expect96372);
+    const cleanSet = new Set(codes.map((c) => String(c).trim().toUpperCase()).filter((c) => /^(?:\d{5}|[A-V]\d{4})$/.test(c)));
+    for (const rule of tariff.bundlingRules) {
+      const expected = cleanSet.has(rule.secondaryCode) && rule.primaryCodes.some((p) => cleanSet.has(p));
+      assert.equal(
+        conflicts.some((c) => c.ruleId === rule.ruleId),
+        expected,
+        `Rule ${rule.ruleId} mismatch for codes [${Array.from(cleanSet).join(",")}]`
+      );
+    }
   }
 });
 
@@ -308,6 +339,13 @@ test("End-to-end integration: ClearBill Desk runtime <-> FairCare Peer worker ac
       assert.equal(audit.totalBilled, 8420);
       assert.equal(audit.potentialSavings, 6843);
     }
+    if (c.name === "ambulance_er_hcpcs") {
+      assert.equal(audit.totalBilled, 10945);
+      assert.equal(audit.benchmarkedCount, 8);
+      assert.ok(audit.bundlingConflicts.some((b) => b.secondaryCode === "80048"));
+      assert.ok(audit.bundlingConflicts.some((b) => b.secondaryCode === "94760"));
+      assert.ok(audit.savingsByType.unbundled >= 365);
+    }
 
     // Verify ZERO patient PHI ever crossed the origin boundary to FairCare Peer
     const serializedPeerTraffic = JSON.stringify(peerPayloads).toLowerCase();
@@ -319,4 +357,42 @@ test("End-to-end integration: ClearBill Desk runtime <-> FairCare Peer worker ac
       );
     }
   }
+});
+
+test("Scanned image-only PDF detection + HCPCS Level II parsing (text & CSV) + regional sly_data forwarding", async () => {
+  // 1. Scanned image-only PDF must be detected cleanly without false crash
+  const scannedPdf = new TextEncoder().encode(
+    "%PDF-1.4\n1 0 obj\n<< /Type /XObject /Subtype /Image /Width 100 /Height 100 /Length 4 >>\nstream\nABCD\nendstream\nendobj\n%%EOF\n"
+  );
+  const inspection = await inspectPdfBytes(scannedPdf);
+  assert.equal(inspection.scannedPdfDetected, true);
+  assert.equal(inspection.imageStreamCount, 1);
+  assert.equal(inspection.text, "");
+
+  // 2. HCPCS Level II codes in free-form text and CSV
+  const fw = new SlyDataFirewall();
+  const parsed = parseBillText(
+    [
+      "Hospital: Pacific Trauma Center",
+      "Patient Name: Clara O'Malley",
+      "A0427 Emergency Ground Ambulance ALS $2,600.00",
+      "J2405,Ondansetron IV Injection,2,$190.00,$380.00",
+      "G0463 Hospital Outpatient Clinic Visit $520.00"
+    ].join("\n"),
+    fw
+  );
+  assert.equal(parsed.items.length, 3);
+  assert.deepEqual(
+    parsed.items.map((it) => it.cpt),
+    ["A0427", "J2405", "G0463"]
+  );
+  assert.equal(parsed.items[1].qty, 2);
+  assert.equal(parsed.sanitizedText.includes("Clara O'Malley"), false);
+
+  // 3. Regional non-PHI forwarding allows 'region' while still blocking PHI
+  fw.setPrivateFields({ region: "northeast", ssn: "123-45-6789" });
+  const boundary = fw.filterForDestination("faircare_tariff", ["locale", "currency", "region"]);
+  assert.equal(boundary.forwarded.region, "northeast");
+  assert.equal("patient_name" in boundary.forwarded, false);
+  assert.equal("ssn" in boundary.forwarded, false);
 });

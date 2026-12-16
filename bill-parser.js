@@ -172,9 +172,10 @@ function parseContentStreamText(streamStr) {
 }
 
 /**
- * Extract readable text lines from a PDF byte buffer strictly in browser memory.
+ * Inspect and extract readable text lines from a PDF byte buffer strictly in browser memory.
+ * Distinguishes text PDFs from scanned image-only PDFs without uploading anything.
  */
-export async function extractTextFromPdfBytes(inputBytes) {
+export async function inspectPdfBytes(inputBytes) {
   const bytes = inputBytes instanceof Uint8Array ? inputBytes : new Uint8Array(inputBytes);
   if (bytes.byteLength > MAX_PDF_BYTES) {
     throw new Error(`PDF exceeds the ${Math.round(MAX_PDF_BYTES / (1024 * 1024))} MB local browser safety limit.`);
@@ -188,6 +189,8 @@ export async function extractTextFromPdfBytes(inputBytes) {
   let cursor = 0;
   let streamsScanned = 0;
   let totalInflated = 0;
+  let imageStreamCount = 0;
+  let textStreamCount = 0;
 
   while (cursor < latin1.length && streamsScanned < MAX_STREAMS_SCANNED) {
     const streamIdx = latin1.indexOf("stream", cursor);
@@ -212,6 +215,7 @@ export async function extractTextFromPdfBytes(inputBytes) {
 
     const isFlate = /\/Filter\s*(?:\[[^\]]*\/FlateDecode[^\]]*\]|\/FlateDecode)/.test(dictSlice);
     const isImage = /\/Subtype\s*\/Image/.test(dictSlice);
+    if (isImage) imageStreamCount++;
 
     if (!isImage && dataEnd > dataStart) {
       let decodedStr = null;
@@ -234,14 +238,31 @@ export async function extractTextFromPdfBytes(inputBytes) {
 
       if (decodedStr && decodedStr.includes("BT") && decodedStr.includes("ET")) {
         const text = parseContentStreamText(decodedStr);
-        if (text.trim()) extractedChunks.push(text);
+        if (text.trim()) {
+          textStreamCount++;
+          extractedChunks.push(text);
+        }
       }
     }
 
     cursor = endIdx + 9;
   }
 
-  return extractedChunks.join("\n").trim();
+  const text = extractedChunks.join("\n").trim();
+  return {
+    text,
+    imageStreamCount,
+    textStreamCount,
+    scannedPdfDetected: !text && imageStreamCount > 0
+  };
+}
+
+/**
+ * Extract readable text lines from a PDF byte buffer strictly in browser memory.
+ */
+export async function extractTextFromPdfBytes(inputBytes) {
+  const { text } = await inspectPdfBytes(inputBytes);
+  return text;
 }
 
 function parseCsvRow(line) {
@@ -308,12 +329,12 @@ export function parseBillText(rawText, firewall) {
       continue;
     }
 
-    // Attempt structured CSV row if line has 2+ commas and a 5-digit CPT token
+    // Attempt structured CSV row if line has 2+ commas and a 5-digit CPT or HCPCS Level II token
     if ((line.match(/,/g) || []).length >= 2) {
       const cols = parseCsvRow(line);
-      const cptIdx = cols.findIndex((c) => /^\d{5}$/.test(c));
+      const cptIdx = cols.findIndex((c) => /^(?:\d{5}|[A-V]\d{4})$/i.test(c));
       if (cptIdx !== -1) {
-        const cpt = cols[cptIdx];
+        const cpt = cols[cptIdx].toUpperCase();
         const moneyCols = cols
           .map((c, idx) => ({ idx, raw: c, hasDollar: c.includes("$"), num: Number(c.replace(/[$,\s]/g, "")) }))
           .filter((x) => x.idx !== cptIdx && !Number.isNaN(x.num) && x.num > 0);
@@ -337,20 +358,21 @@ export function parseBillText(rawText, firewall) {
           }
           const desc =
             cols.find((c, idx) => idx !== cptIdx && !/^\$?[\d,.]+$/.test(c) && !/^\d{4}-\d{2}-\d{2}$/.test(c)) ||
-            `Medical Service CPT ${cpt}`;
+            `Medical Service ${cpt}`;
           parsedItems.push({ cpt, description: desc, qty, unitPrice, billed, serviceDate: defaultDate });
           continue;
         }
       }
     }
 
-    // Free-form hospital statement line: CPT 5-digit code + description + optional Qty + amount(s)
-    // Strip dollar amounts and decimal numbers before detecting a 5-digit CPT code so values like $12500.00 are never mistaken for CPT codes.
+    // Free-form hospital statement line: CPT 5-digit or HCPCS Level II code + description + optional Qty + amount(s)
+    // Strip dollar amounts and decimal numbers before detecting a billing code so values like $12500.00 are never mistaken for CPT codes.
     const lineForCpt = line
       .replace(/\$\s*(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.\d{2})?/g, " ")
       .replace(/\b\d{5}\.\d{2}\b/g, " ");
-    const cptMatch = lineForCpt.match(/\b(\d{5})\b/);
+    const cptMatch = lineForCpt.match(/\b(\d{5}|[A-V]\d{4})\b/i);
     if (!cptMatch) continue;
+    const normalizedCode = cptMatch[1].toUpperCase();
 
     // Ignore ZIP codes on address lines (e.g., "Boston, MA 02114")
     if (/\b[A-Z]{2}\s+\d{5}\b/.test(line) && !/\$/.test(line)) continue;
@@ -397,8 +419,8 @@ export function parseBillText(rawText, firewall) {
     desc = desc.replace(/^[-:|,\s]+|[-:|,\s]+$/g, "").replace(/\s{2,}/g, " ").trim();
 
     parsedItems.push({
-      cpt: cptMatch[1],
-      description: desc || `Medical Service CPT ${cptMatch[1]}`,
+      cpt: normalizedCode,
+      description: desc || `Medical Service ${normalizedCode}`,
       qty,
       unitPrice: unitPrice || billed,
       billed,

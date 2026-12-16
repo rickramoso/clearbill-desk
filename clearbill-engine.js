@@ -2,10 +2,11 @@
  * clearbill-engine.js: ClearBill Desk domain logic and intent-aware zero-key executors.
  *
  * Lives cleanly outside packages/oaw-core/ so oaw-core remains 100% domain-agnostic.
- * Registers zero-key executors for clearbill_coordinator, bill_auditor, and dispute_drafter.
- * When a visitor enables BYOK (Mozilla Otari, OpenAI, OpenRouter, or Ollama), oaw-core
- * automatically switches to its genuine multi-turn LLM tool-calling loop instead.
+ * Supports both 5-digit CPT and HCPCS Level II codes, regional pricing, NCCI bundling,
+ * and savings-by-category breakdowns.
  */
+
+export const BILLING_CODE_RE = /^(?:\d{5}|[A-V]\d{4})$/i;
 
 function safeNonNeg(value, fallback = 0) {
   const n = Number(value);
@@ -17,6 +18,10 @@ function safeQty(value) {
   return Number.isFinite(n) && n >= 1 ? Math.floor(n) : 1;
 }
 
+export function normalizeBillingCode(raw) {
+  return String(raw || "").trim().toUpperCase();
+}
+
 export function analyzeBillLocally(items = []) {
   const seenKeys = new Map();
   const duplicates = [];
@@ -24,9 +29,9 @@ export function analyzeBillLocally(items = []) {
   const uniqueCpts = new Set();
 
   items.forEach((item, idx) => {
-    const code = String(item.cpt || "").trim();
-    const isValidCpt = /^\d{5}$/.test(code);
-    if (isValidCpt) uniqueCpts.add(code);
+    const code = normalizeBillingCode(item.cpt);
+    const isValidCode = BILLING_CODE_RE.test(code);
+    if (isValidCode) uniqueCpts.add(code);
 
     const qty = safeQty(item.qty);
     const billed = safeNonNeg(item.billed, 0);
@@ -36,9 +41,9 @@ export function analyzeBillLocally(items = []) {
     }
 
     const dupKey = `${code}|${item.serviceDate || ""}|${billed.toFixed(2)}`;
-    if (isValidCpt && billed > 0 && seenKeys.has(dupKey)) {
+    if (isValidCode && billed > 0 && seenKeys.has(dupKey)) {
       duplicates.push({ index: idx, duplicateOf: seenKeys.get(dupKey), code, billed });
-    } else if (isValidCpt && billed > 0) {
+    } else if (isValidCode && billed > 0) {
       seenKeys.set(dupKey, idx);
     }
   });
@@ -47,7 +52,16 @@ export function analyzeBillLocally(items = []) {
 }
 
 export function extractFairCareData(peerOutcome) {
-  const extracted = { benchmarks: {}, bundlingRules: [], rights: null };
+  const extracted = {
+    benchmarks: {},
+    unknownCodes: [],
+    bundlingRules: [],
+    rights: null,
+    region: "national",
+    regionLabel: "US National Avg",
+    regionFactor: 1.0,
+    catalogSize: null
+  };
   if (!peerOutcome || !Array.isArray(peerOutcome.mcpResults)) return extracted;
 
   for (const call of peerOutcome.mcpResults) {
@@ -56,6 +70,13 @@ export function extractFairCareData(peerOutcome) {
     if (sc.benchmarks && typeof sc.benchmarks === "object") {
       Object.assign(extracted.benchmarks, sc.benchmarks);
     }
+    if (Array.isArray(sc.unknownCodes)) {
+      extracted.unknownCodes.push(...sc.unknownCodes);
+    }
+    if (sc.region) extracted.region = sc.region;
+    if (sc.regionLabel) extracted.regionLabel = sc.regionLabel;
+    if (typeof sc.regionFactor === "number") extracted.regionFactor = sc.regionFactor;
+    if (typeof sc.catalogSize === "number") extracted.catalogSize = sc.catalogSize;
     if (Array.isArray(sc.conflicts)) {
       extracted.bundlingRules.push(...sc.conflicts);
     }
@@ -63,6 +84,7 @@ export function extractFairCareData(peerOutcome) {
       extracted.rights = sc;
     }
   }
+  extracted.unknownCodes = Array.from(new Set(extracted.unknownCodes));
   return extracted;
 }
 
@@ -75,9 +97,17 @@ export function mergeAuditFindings(items, localFindings, peerData) {
   let totalBilled = 0;
   let totalBenchmark = 0;
   let potentialSavings = 0;
+  let benchmarkedCount = 0;
+  let unmatchedCount = 0;
+  const savingsByType = {
+    duplicate: 0,
+    unbundled: 0,
+    highMarkup: 0,
+    mathError: 0
+  };
 
   const lineFindings = items.map((item, idx) => {
-    const code = String(item.cpt || "").trim();
+    const code = normalizeBillingCode(item.cpt);
     const billed = safeNonNeg(item.billed, 0);
     const qty = safeQty(item.qty);
     totalBilled += billed;
@@ -91,14 +121,19 @@ export function mergeAuditFindings(items, localFindings, peerData) {
       refRate = safeNonNeg(benchmarks[code].fairRate, 0) * qty;
       markupRatio = refRate > 0 ? Number((billed / refRate).toFixed(2)) : null;
       fairEstimate = refRate;
+      benchmarkedCount++;
+    } else {
+      unmatchedCount++;
     }
 
-    if (dupSet.has(idx)) {
-      flags.push({ type: "DUPLICATE", severity: "high", message: "Exact duplicate CPT, date, and charge detected." });
+    const isDup = dupSet.has(idx);
+    if (isDup) {
+      flags.push({ type: "DUPLICATE", severity: "high", message: "Exact duplicate code, date, and charge detected." });
       fairEstimate = 0;
     }
 
-    if (mathMap.has(idx)) {
+    const hasMathErr = mathMap.has(idx);
+    if (hasMathErr) {
       const m = mathMap.get(idx);
       flags.push({
         type: "MATH_ERROR",
@@ -117,15 +152,23 @@ export function mergeAuditFindings(items, localFindings, peerData) {
       fairEstimate = 0;
     }
 
-    if (refRate !== null && billed > refRate * 2.0 && !dupSet.has(idx) && !bundleHit) {
+    const isHighMarkup = refRate !== null && billed > refRate * 2.0 && !isDup && !bundleHit;
+    if (isHighMarkup) {
       flags.push({
         type: "HIGH_MARKUP",
         severity: markupRatio >= 3.5 ? "high" : "medium",
-        message: `Billed ${markupRatio}x above FairCare public reference ($${refRate.toFixed(2)}).`
+        message: `Billed ${markupRatio}x above FairCare reference ($${refRate.toFixed(2)}).`
       });
     }
 
     const lineSavings = Math.max(0, billed - fairEstimate);
+    if (lineSavings > 0) {
+      if (isDup) savingsByType.duplicate += lineSavings;
+      else if (bundleHit) savingsByType.unbundled += lineSavings;
+      else if (hasMathErr && !isHighMarkup) savingsByType.mathError += lineSavings;
+      else savingsByType.highMarkup += lineSavings;
+    }
+
     totalBenchmark += fairEstimate;
     potentialSavings += lineSavings;
 
@@ -135,6 +178,7 @@ export function mergeAuditFindings(items, localFindings, peerData) {
       description: item.description,
       billed,
       referenceRate: refRate,
+      inCatalog: refRate !== null,
       fairEstimate,
       markupRatio,
       lineSavings,
@@ -147,6 +191,18 @@ export function mergeAuditFindings(items, localFindings, peerData) {
     totalBenchmark: Number(totalBenchmark.toFixed(2)),
     potentialSavings: Number(potentialSavings.toFixed(2)),
     flaggedCount: lineFindings.filter((f) => f.flags.length > 0).length,
+    benchmarkedCount,
+    unmatchedCount,
+    region: peerData?.region || "national",
+    regionLabel: peerData?.regionLabel || "US National Avg",
+    regionFactor: peerData?.regionFactor || 1.0,
+    catalogSize: peerData?.catalogSize || null,
+    savingsByType: {
+      duplicate: Number(savingsByType.duplicate.toFixed(2)),
+      unbundled: Number(savingsByType.unbundled.toFixed(2)),
+      highMarkup: Number(savingsByType.highMarkup.toFixed(2)),
+      mathError: Number(savingsByType.mathError.toFixed(2))
+    },
     lineFindings,
     bundlingConflicts,
     rights: peerData?.rights || null
@@ -156,14 +212,18 @@ export function mergeAuditFindings(items, localFindings, peerData) {
 export function composeDisputeDraft({ query, workspace, mergedAudit, peerOutcome, peerError }) {
   const flagged = mergedAudit.lineFindings.filter((f) => f.flags.length > 0);
   const today = new Date().toISOString().slice(0, 10);
+  const regionNote =
+    mergedAudit.regionLabel && mergedAudit.region !== "national"
+      ? ` (${mergedAudit.regionLabel}, ${mergedAudit.regionFactor.toFixed(2)}x regional factor)`
+      : "";
 
   const summaryParts = [
     `Audited **${mergedAudit.lineFindings.length} line items** totaling **$${mergedAudit.totalBilled.toLocaleString("en-US", { minimumFractionDigits: 2 })}**.`,
     flagged.length > 0
-      ? `Flagged **${flagged.length} disputable charges** with estimated savings of **$${mergedAudit.potentialSavings.toLocaleString("en-US", { minimumFractionDigits: 2 })}** (FairCare benchmark: $${mergedAudit.totalBenchmark.toLocaleString("en-US", { minimumFractionDigits: 2 })}).`
+      ? `Flagged **${flagged.length} disputable charges** with estimated savings of **$${mergedAudit.potentialSavings.toLocaleString("en-US", { minimumFractionDigits: 2 })}** (FairCare benchmark${regionNote}: $${mergedAudit.totalBenchmark.toLocaleString("en-US", { minimumFractionDigits: 2 })}).`
       : "No billing anomalies or excess markups exceeded thresholds.",
     peerOutcome
-      ? `Benchmarked live across origins via **FairCare Reference Peer** with **zero patient PHI transmitted**.`
+      ? `Benchmarked live across origins via **FairCare Reference Peer** (${mergedAudit.benchmarkedCount}/${mergedAudit.lineFindings.length} codes matched in catalog) with **zero patient PHI transmitted**.`
       : `Cross-origin peer lookup skipped (${peerError || "not requested"}); local duplicate and arithmetic audit completed.`
   ];
 
@@ -173,7 +233,7 @@ export function composeDisputeDraft({ query, workspace, mergedAudit, peerOutcome
 
   const bulletLines = flagged.map((f) => {
     const reasons = f.flags.map((fl) => `[${fl.type}] ${fl.message}`).join(" ");
-    return `- CPT ${f.cpt} (${f.description}): billed $${f.billed.toFixed(2)}, FairCare reference $${f.fairEstimate.toFixed(2)}, disputed $${f.lineSavings.toFixed(2)}. ${reasons}`;
+    return `- Code ${f.cpt} (${f.description}): billed $${f.billed.toFixed(2)}, FairCare reference $${f.fairEstimate.toFixed(2)}, disputed $${f.lineSavings.toFixed(2)}. ${reasons}`;
   });
 
   const rightsLines = (mergedAudit.rights?.protections || []).map((p) => `- ${p.title}: ${p.detail}`);
@@ -189,7 +249,7 @@ export function composeDisputeDraft({ query, workspace, mergedAudit, peerOutcome
     ``,
     `Dear Billing Department,`,
     ``,
-    `I am disputing charges on my recent statement totaling $${mergedAudit.totalBilled.toFixed(2)}. A line-by-line review against public Medicare reference rates and NCCI bundling rules found $${mergedAudit.potentialSavings.toFixed(2)} in duplicate, unbundled, or high-markup charges:`,
+    `I am disputing charges on my recent statement totaling $${mergedAudit.totalBilled.toFixed(2)}. A line-by-line review against public Medicare/CMS reference rates${regionNote} and NCCI bundling rules found $${mergedAudit.potentialSavings.toFixed(2)} in duplicate, unbundled, or high-markup charges:`,
     ``,
     ...(bulletLines.length
       ? bulletLines
@@ -213,7 +273,7 @@ export function composeDisputeDraft({ query, workspace, mergedAudit, peerOutcome
 function detectIntent(queryText) {
   const q = String(queryText || "").trim();
   const lower = q.toLowerCase();
-  const mentionedCpts = Array.from(new Set(q.match(/\b\d{5}\b/g) || []));
+  const mentionedCpts = Array.from(new Set((q.match(/\b(?:\d{5}|[A-V]\d{4})\b/gi) || []).map((c) => c.toUpperCase())));
 
   if (/\b(clear|reset|wipe|erase)\b/.test(lower) && /\b(workspace|case|bill|vault|all)\b/.test(lower)) {
     return { kind: "clear_workspace", mentionedCpts };
@@ -235,7 +295,7 @@ function detectIntent(queryText) {
     return { kind: "ncci_focus", mentionedCpts };
   }
   if (
-    /\b(right|rights|501\(r\)|no surprises|charity|protection|law|statute)\b/.test(lower) &&
+    /\b(right|rights|501\(r\)|no surprises|charity|protection|law|statute|fdcpa|debt)\b/.test(lower) &&
     !/\b(full\s+audit|draft|letter)\b/.test(lower)
   ) {
     return { kind: "rights_focus", mentionedCpts };
@@ -253,8 +313,8 @@ export function registerClearBillLocalExecutors(runtime, controller) {
     const findings = analyzeBillLocally(items);
     return {
       ...findings,
-      text: `Found ${findings.duplicates.length} duplicate(s) and ${findings.mathErrors.length} math mismatch(es) across ${findings.uniqueCpts.length} CPT code(s).`,
-      traceDetail: `Found ${findings.duplicates.length} duplicates, ${findings.mathErrors.length} math mismatches across ${findings.uniqueCpts.length} CPT codes.`
+      text: `Found ${findings.duplicates.length} duplicate(s) and ${findings.mathErrors.length} math mismatch(es) across ${findings.uniqueCpts.length} CPT/HCPCS code(s).`,
+      traceDetail: `Found ${findings.duplicates.length} duplicates, ${findings.mathErrors.length} math mismatches across ${findings.uniqueCpts.length} CPT/HCPCS codes.`
     };
   });
 
@@ -319,12 +379,12 @@ export function registerClearBillLocalExecutors(runtime, controller) {
     if (intent.kind === "local_only_check") {
       const dupText = localFindings.duplicates.length
         ? localFindings.duplicates
-            .map((d) => `CPT ${d.code} ($${d.billed.toFixed(2)}) duplicates line #${d.duplicateOf + 1}`)
+            .map((d) => `Code ${d.code} ($${d.billed.toFixed(2)}) duplicates line #${d.duplicateOf + 1}`)
             .join("; ")
         : "no exact duplicate lines";
       const mathText = localFindings.mathErrors.length
         ? localFindings.mathErrors
-            .map((m) => `CPT ${m.code} billed $${m.billed.toFixed(2)} instead of $${m.expected.toFixed(2)}`)
+            .map((m) => `Code ${m.code} billed $${m.billed.toFixed(2)} instead of $${m.expected.toFixed(2)}`)
             .join("; ")
         : "no quantity-times-unit arithmetic errors";
       const msg = `Local-only check complete (zero external calls): found **${localFindings.duplicates.length} duplicate(s)** (${dupText}) and **${localFindings.mathErrors.length} math mismatch(es)** (${mathText}).`;
@@ -344,14 +404,15 @@ export function registerClearBillLocalExecutors(runtime, controller) {
       intent.kind === "cpt_focus" && intent.mentionedCpts.length > 0
         ? intent.mentionedCpts
         : localFindings.uniqueCpts;
+    const region = workspace.region || api.firewall?.getPrivateSnapshot?.()?.region || "national";
 
     if (peerRef && (cptsToQuery.length > 0 || intent.kind === "rights_focus")) {
       try {
-        const allowList = api.network.sly_data_policy?.destination_allow?.faircare_tariff || ["locale", "currency"];
+        const allowList = api.network.sly_data_policy?.destination_allow?.faircare_tariff || ["locale", "currency", "region"];
         const peerPrompt =
           intent.kind === "rights_focus"
             ? `Patient billing protections for ${workspace.facilityType || "hospital"} statement: ${userQuery}`
-            : `Benchmark CPT codes [${cptsToQuery.join(", ")}] for ${workspace.facilityType || "hospital"} bill and check NCCI unbundling and patient protections.`;
+            : `Benchmark CPT/HCPCS codes [${cptsToQuery.join(", ")}] for region ${region} (${workspace.facilityType || "hospital"} bill) and check NCCI unbundling and patient protections.`;
         peerOutcome = await api.invokePeerNetwork(peerRef, peerPrompt, { allowSlyKeys: allowList });
       } catch (err) {
         peerError = err.message;
@@ -367,15 +428,15 @@ export function registerClearBillLocalExecutors(runtime, controller) {
 
     const peerData = extractFairCareData(peerOutcome);
 
-    // Focused answers (NCCI / specific CPT / patient rights) without clobbering an existing letter
+    // Focused answers (NCCI / specific CPT/HCPCS / patient rights) without clobbering an existing letter
     if (intent.kind === "ncci_focus") {
       const conflicts = peerData.bundlingRules || [];
       const msg = conflicts.length
         ? `**NCCI bundling alerts (${conflicts.length}):** ` +
-          conflicts.map((c) => `CPT **${c.secondaryCode}** is bundled under **${c.primaryCode}** (${c.reason})`).join(" | ")
+          conflicts.map((c) => `Code **${c.secondaryCode}** is bundled under **${c.primaryCode}** (${c.reason})`).join(" | ")
         : peerError
           ? `Could not check NCCI bundling rules against FairCare Peer (${peerError}).`
-          : `No NCCI bundling conflicts detected across CPT codes [${localFindings.uniqueCpts.join(", ")}].`;
+          : `No NCCI bundling conflicts detected across codes [${localFindings.uniqueCpts.join(", ")}].`;
       controller?.renderSummary?.(msg);
       return { text: msg, summary: msg, peerOutcome, traceDetail: `Returned ${conflicts.length} NCCI bundling alert(s).` };
     }
@@ -395,22 +456,22 @@ export function registerClearBillLocalExecutors(runtime, controller) {
     if (intent.kind === "cpt_focus") {
       const lines = intent.mentionedCpts.map((code) => {
         const ref = peerData.benchmarks[code];
-        const billedLines = workspace.items.filter((it) => String(it.cpt).trim() === code);
+        const billedLines = workspace.items.filter((it) => normalizeBillingCode(it.cpt) === code);
         const billedDesc = billedLines.length
           ? `billed $${billedLines.reduce((s, it) => s + Number(it.billed || 0), 0).toFixed(2)} (${billedLines.length} line(s))`
           : "not on current statement";
         const refDesc = ref
-          ? `FairCare reference $${ref.fairRate.toFixed(2)} (Medicare ~$${ref.medicareRate.toFixed(2)}, ${ref.name})`
+          ? `FairCare reference $${ref.fairRate.toFixed(2)} (${peerData.regionLabel}, Medicare ~$${ref.medicareRate.toFixed(2)}, ${ref.name})`
           : peerError
             ? `peer skipped (${peerError})`
             : "no benchmark in FairCare catalog";
         const bundle = (peerData.bundlingRules || []).find((c) => c.secondaryCode === code);
         const bundleDesc = bundle ? ` [NCCI UNBUNDLED with ${bundle.primaryCode}]` : "";
-        return `**CPT ${code}**: ${billedDesc}; ${refDesc}${bundleDesc}`;
+        return `**Code ${code}**: ${billedDesc}; ${refDesc}${bundleDesc}`;
       });
       const msg = lines.join(" | ");
       controller?.renderSummary?.(msg);
-      return { text: msg, summary: msg, peerOutcome, traceDetail: `Answered CPT lookup for ${intent.mentionedCpts.join(", ")}.` };
+      return { text: msg, summary: msg, peerOutcome, traceDetail: `Answered lookup for ${intent.mentionedCpts.join(", ")}.` };
     }
 
     // Step 4: Full audit merge + write grounded flags back into the page via site action
@@ -419,7 +480,11 @@ export function registerClearBillLocalExecutors(runtime, controller) {
       findings: mergedAudit.lineFindings,
       totalBilled: mergedAudit.totalBilled,
       totalBenchmark: mergedAudit.totalBenchmark,
-      potentialSavings: mergedAudit.potentialSavings
+      potentialSavings: mergedAudit.potentialSavings,
+      regionLabel: mergedAudit.regionLabel,
+      savingsByType: mergedAudit.savingsByType,
+      benchmarkedCount: mergedAudit.benchmarkedCount,
+      catalogSize: mergedAudit.catalogSize
     });
 
     // Step 5: Specialist agent `dispute_drafter`
@@ -444,7 +509,7 @@ export function registerClearBillLocalExecutors(runtime, controller) {
       audit: mergedAudit,
       peerOutcome,
       peerError,
-      traceDetail: `Audited ${workspace.items.length} lines; $${mergedAudit.potentialSavings.toFixed(2)} disputable.`
+      traceDetail: `Audited ${workspace.items.length} lines (${mergedAudit.regionLabel}); $${mergedAudit.potentialSavings.toFixed(2)} disputable.`
     };
   });
 }

@@ -79,5 +79,32 @@ export const SAMPLE_BILLS = {
       { cpt: "36415", description: "Routine Venipuncture (Unbundled Blood Draw)", qty: 1, unitPrice: 160, billed: 160, serviceDate: "2026-12-04" },
       { cpt: "96372", description: "Therapeutic Intramuscular Injection", qty: 1, unitPrice: 210, billed: 210, serviceDate: "2026-12-04" }
     ]
+  },
+  ambulance_er_hcpcs: {
+    id: "ambulance_er_hcpcs",
+    label: "Ambulance + ER + IV ($10,945)",
+    providerName: "Bayview Trauma & Emergency Center",
+    facilityType: "Hospital Emergency Department & Ambulance",
+    serviceDate: "2026-12-09",
+    privatePatient: {
+      patient_name: "Devon Patel",
+      dob: "1983-07-24",
+      member_id: "CIG-66320194",
+      account_number: "BT-2026-71845",
+      email: "devon.patel@example.org",
+      phone: "555-714-3092",
+      locale: "en-US",
+      currency: "USD"
+    },
+    items: [
+      { cpt: "A0427", description: "Emergency Ground Ambulance, ALS Level 1 (HCPCS)", qty: 1, unitPrice: 2850, billed: 2850, serviceDate: "2026-12-09" },
+      { cpt: "99285", description: "Emergency Dept Visit, High Severity (Level 5)", qty: 1, unitPrice: 4480, billed: 4480, serviceDate: "2026-12-09" },
+      { cpt: "74177", description: "CT Abdomen & Pelvis with Contrast", qty: 1, unitPrice: 2150, billed: 2150, serviceDate: "2026-12-09" },
+      { cpt: "80053", description: "Comprehensive Metabolic Panel (CMP)", qty: 1, unitPrice: 360, billed: 360, serviceDate: "2026-12-09" },
+      { cpt: "80048", description: "Basic Metabolic Panel (Unbundled Subset of CMP)", qty: 1, unitPrice: 245, billed: 245, serviceDate: "2026-12-09" },
+      { cpt: "94760", description: "Pulse Oximetry Reading (Bundled in ED Visit)", qty: 1, unitPrice: 120, billed: 120, serviceDate: "2026-12-09" },
+      { cpt: "J2405", description: "Ondansetron (Zofran) IV Injection (HCPCS)", qty: 2, unitPrice: 195, billed: 390, serviceDate: "2026-12-09" },
+      { cpt: "J7030", description: "Normal Saline IV Bag 1000 mL (HCPCS)", qty: 1, unitPrice: 350, billed: 350, serviceDate: "2026-12-09" }
+    ]
   }
 };

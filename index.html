@@ -6,7 +6,7 @@
   <title>ClearBill Desk | Browser medical bill auditor</title>
   <meta name="description" content="Audit hospital bills for duplicate CPT codes, NCCI unbundling, and high markups inside your browser using Open Agentic Web MVP Profile 0.3." />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Cpath d='M5 2.5h11.5L23.5 9.5V24a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 24V4A1.5 1.5 0 0 1 5 2.5Z' fill='%23fff' stroke='%2316181d' stroke-width='2'/%3E%3Cpath d='M16.5 2.5V9.5h7L16.5 2.5Z' fill='%230f5c54'/%3E%3Crect x='7' y='11.5' width='9' height='2.2' rx='1' fill='%2316181d'/%3E%3Crect x='7' y='15.8' width='12.5' height='2.2' rx='1' fill='%23b42318'/%3E%3Crect x='7' y='20.1' width='7' height='2.2' rx='1' fill='%230f5c54'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="./styles.css?v=4" />
+  <link rel="stylesheet" href="./styles.css?v=5" />
 </head>
 <body>
   <header class="topbar">
@@ -48,7 +48,7 @@
       <div class="desk-header-copy">
         <h2 class="desk-title">Audit hospital bills in your browser without uploading medical records.</h2>
         <p class="desk-sub">
-          Your name, account number, and insurance ID stay inside local <code>sly_data</code>. Only anonymous CPT codes cross to FairCare Peer after you approve.
+          Your name, account number, and insurance ID stay inside local <code>sly_data</code>. Only anonymous CPT/HCPCS codes and US region cross to FairCare Peer (137-code catalog) after you approve.
         </p>
       </div>
       <div class="desk-actions">
@@ -102,10 +102,23 @@
               <div class="btn-row" id="sampleButtons"></div>
             </div>
 
-            <div class="field-grid">
+            <div class="field-grid field-grid-4">
               <div class="field">
                 <label for="providerInput"><span>Hospital or clinic</span></label>
                 <input id="providerInput" class="input" type="text" />
+              </div>
+              <div class="field">
+                <label for="regionSelect">
+                  <span>US pricing region</span>
+                  <span class="peer-tag">non-PHI</span>
+                </label>
+                <select id="regionSelect" class="select">
+                  <option value="national">US National Avg (1.00x)</option>
+                  <option value="northeast">Northeast / High-Cost Metro (1.14x)</option>
+                  <option value="west">West Coast (1.12x)</option>
+                  <option value="midwest">Midwest (0.96x)</option>
+                  <option value="south">South (0.94x)</option>
+                </select>
               </div>
               <div class="field">
                 <label for="patientNameInput">
@@ -128,7 +141,7 @@
                 <thead>
                   <tr>
                     <th class="col-check" title="Include in dispute">✓</th>
-                    <th class="col-cpt">CPT</th>
+                    <th class="col-cpt">Code</th>
                     <th>Service description and findings</th>
                     <th class="num col-qty">Qty</th>
                     <th class="num col-money">Billed</th>
@@ -141,7 +154,7 @@
             </div>
 
             <div class="add-line-bar">
-              <input id="newCptInput" class="input mono" placeholder="CPT 93000" aria-label="5-digit CPT code" />
+              <input id="newCptInput" class="input mono" placeholder="CPT/HCPCS (93000, J2405)" aria-label="CPT or HCPCS billing code" />
               <input id="newDescInput" class="input" placeholder="Custom service description" aria-label="Service description" />
               <input id="newAmtInput" class="input mono" type="number" min="1" placeholder="Amount ($)" aria-label="Billed amount" />
               <button id="addLineBtn" class="btn sm">Add line</button>
@@ -161,8 +174,9 @@
               <span><i class="dot billed"></i>Hospital billed</span>
               <span><i class="dot fair"></i>FairCare reference</span>
             </div>
+            <div id="savingsBreakdown" class="breakdown-strip" style="display:none;"></div>
             <div id="cruseChart" class="chart-bars">
-              <p class="muted">Run the audit to compare each CPT line against public reference rates.</p>
+              <p class="muted">Run the audit to compare each CPT/HCPCS line against public reference rates.</p>
             </div>
           </div>
         </div>
@@ -229,7 +243,10 @@
               <textarea id="disputeLetterArea" class="textarea" rows="12" placeholder="Run an audit to draft an itemized hospital billing dispute and No Surprises Act letter."></textarea>
             </div>
             <div class="btn-row spread" style="margin-top: 12px;">
-              <button id="copyLetterBtn" class="btn sm">Copy letter</button>
+              <div class="btn-row">
+                <button id="copyLetterBtn" class="btn sm">Copy letter</button>
+                <button id="printLetterBtn" class="btn sm">Print / PDF</button>
+              </div>
               <button id="exportPacketBtn" class="btn primary sm">Export packet (confirm)</button>
             </div>
           </div>
@@ -382,7 +399,7 @@
     <div class="modal">
       <div class="modal-kicker">100% browser-local parser and PHI scrubber</div>
       <h3 id="pasteTitle">Import a PDF, CSV, or raw itemized bill</h3>
-      <p class="muted">Drop a hospital bill PDF or paste text lines with 5-digit CPT codes and dollar amounts. Files stay in browser memory with zero uploads, and personal details move into local <code>sly_data</code> before parsing.</p>
+      <p class="muted">Drop a hospital bill PDF or paste text lines with 5-digit CPT or HCPCS codes (e.g. <code>99284</code>, <code>A0427</code>, <code>J2405</code>) and dollar amounts. Files stay in browser memory with zero uploads, and personal details move into local <code>sly_data</code> before parsing.</p>
       <div id="pdfDropzone" class="dropzone" tabindex="0" role="button" aria-label="Upload PDF, CSV, or text medical bill">
         <input id="billFileInput" type="file" accept=".pdf,.txt,.csv,application/pdf,text/plain,text/csv" hidden />
         <div class="dropzone-main">
@@ -390,6 +407,7 @@
         </div>
         <div class="dropzone-sub" id="dropzoneStatus">Parsed locally in your browser (0 bytes uploaded)</div>
       </div>
+      <div id="scannedPdfNotice" class="scanned-alert" style="display:none;" role="alert"></div>
       <div class="btn-row spread" style="margin: 10px 0 6px;">
         <span class="muted" style="font-size: 12px;">Need a test PDF?</span>
         <button id="downloadSamplePdfBtn" type="button" class="btn sm">Download sample hospital bill .pdf</button>
@@ -444,6 +462,6 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script type="module" src="./app.js?v=4"></script>
+  <script type="module" src="./app.js?v=5"></script>
 </body>
 </html>

@@ -12,7 +12,8 @@ Hospital bills often include duplicate CPT codes, NCCI unbundling charges, arith
 
 ClearBill Desk runs the entire document parsing, PHI scrubbing, and multi-agent audit inside the visitor's browser using Open Agentic Web MVP Profile 0.3:
 
-- **100% browser-local PDF, CSV, and text import.** Visitors can drop a hospital bill PDF (or download the built-in sample PDF to test) and parse CPT line items in browser memory with zero server uploads. Names, SSNs, DOBs, emails, phones, account numbers, and member IDs move into browser-local `sly_data` before parsing.
+- **100% browser-local PDF, CSV, and text import.** Visitors can drop a hospital bill PDF (or download the built-in sample PDF to test) and parse 5-digit CPT and HCPCS Level II line items in browser memory with zero server uploads. Scanned image-only PDFs are detected gracefully without uploading images. Names, SSNs, DOBs, emails, phones, account numbers, and member IDs move into browser-local `sly_data` before parsing.
+- **137-code CPT & HCPCS Level II public peer (`FairCare Reference Peer`).** Independent cross-origin Cloudflare Worker serving 137 CMS-inspired benchmarks across 11 clinical categories, 5 non-identifying US pricing regions (`national`, `northeast`, `west`, `midwest`, `south`), 11 NCCI unbundling rules, 4 federal patient billing protections, a searchable tariff homepage, and a CORS-enabled JSON-RPC 2.0 MCP endpoint (`POST /mcp`).
 - **Neuro SAN manifest and network.** Both origins serve data-only Neuro SAN networks (`clearbill_desk.network.json` and `faircare_tariff.network.json`), `agent-manifest.json`, `links.json`, `.well-known/nsdeploy.json`, `.well-known/agent-card.json`, and `/bridge/action-bridge.html`.
 - **True multi-agent tool calling and cross-origin peer composition.** With a visitor-supplied router key (Mozilla Otari, OpenAI, OpenRouter, or local Ollama), `oaw-core` runs a multi-turn OpenAI-compatible function-calling loop directly over the Neuro SAN `tools[]` graph (subagents, local site actions with JSON Schema validation and HITL confirmation, cross-origin peers, and dynamically discovered CORS MCP tools). Without an API key, ClearBill Desk runs intent-aware local executors in `clearbill-engine.js` while still executing cross-origin peers dynamically through `oaw-core`.
 - **Dynamic peer validator and live runner.** In the Conformance lab tab, developers can paste any CORS-enabled MVP 0.3 `agent-manifest.json` URL, validate its manifest and Neuro SAN network, inspect discovered MCP tools (`tools/list`), and run a consent-gated live query against that peer.
@@ -55,11 +56,11 @@ import { OpenAgenticRuntime, validateManifest, validateNetwork, SlyDataFirewall 
 node --test tests/*.test.mjs
 ```
 
-Runs 23 automated tests across three suites (`tests/oaw-core.test.mjs`, `tests/massive-fuzz.test.mjs`, and `tests/faircare-peer.test.mjs`), including:
+Runs 24 automated tests across three suites (`tests/oaw-core.test.mjs`, `tests/massive-fuzz.test.mjs`, and `tests/faircare-peer.test.mjs`), including:
 - 500 randomized synthetic hospital bills (text & CSV) verifying zero PHI leaks across `SlyDataFirewall`, local parsing, and dispute drafts (including ALL CAPS, hyphenated, apostrophe, and repeated unlabelled names)
-- 50 uncompressed and `FlateDecode`-compressed PDF 1.4 round-trips plus zip-bomb rejection
+- 50 uncompressed and `FlateDecode`-compressed PDF 1.4 round-trips, zip-bomb rejection, and scanned image-only PDF detection
 - 200 randomized Neuro SAN DAG graphs, cycle detection, execution budgets, and SSRF red-team checks
-- 200 randomized FairCare Peer MCP JSON-RPC 2.0 queries and end-to-end ClearBill Desk to FairCare Peer integration tests
+- 200 randomized FairCare Peer MCP JSON-RPC 2.0 queries across 137 CPT/HCPCS codes, 5 US pricing regions, and 11 NCCI bundling rules + end-to-end runtime-to-peer integration across all 4 sample statements and the generated PDF
 
 ### Run locally in a browser
 

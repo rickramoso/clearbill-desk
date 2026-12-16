@@ -64,7 +64,7 @@ export class SlyDataFirewall {
     let sanitized = rawText;
     const redactedFields = [];
 
-    const NON_SECRET_KEYS = new Set(["locale", "currency", "state_code", "insurance_type"]);
+    const NON_SECRET_KEYS = new Set(["locale", "currency", "region", "state_code", "insurance_type"]);
     const scrubPairs = (entries) => {
       // Longest secrets first so full names/IDs are replaced before any shorter substring
       const sorted = [...entries].sort((a, b) => b[1].length - a[1].length);

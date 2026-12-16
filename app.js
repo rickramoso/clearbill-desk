@@ -1,13 +1,16 @@
-import { OpenAgenticRuntime } from "./packages/oaw-core/oaw-runtime.js?v=4";
-import { SlyDataFirewall } from "./packages/oaw-core/sly-firewall.js?v=4";
-import { registerActions } from "./site-actions.js?v=4";
-import { registerClearBillLocalExecutors } from "./clearbill-engine.js?v=4";
+import { OpenAgenticRuntime } from "./packages/oaw-core/oaw-runtime.js?v=5";
+import { SlyDataFirewall } from "./packages/oaw-core/sly-firewall.js?v=5";
+import { registerActions } from "./site-actions.js?v=5";
+import { registerClearBillLocalExecutors } from "./clearbill-engine.js?v=5";
 import {
-  extractTextFromPdfBytes,
+  inspectPdfBytes,
   parseBillText,
   generateSampleHospitalBillPdfBytes
-} from "./bill-parser.js?v=4";
-import { SAMPLE_BILLS } from "./sample-bills.js";
+} from "./bill-parser.js?v=5";
+import { SAMPLE_BILLS } from "./sample-bills.js?v=5";
+
+const NON_PHI_VAULT_KEYS = new Set(["locale", "currency", "region"]);
+const BILLING_CODE_RE = /^(?:\d{5}|[A-V]\d{4})$/i;
 
 const $ = (id) => document.getElementById(id);
 
@@ -24,12 +27,17 @@ class ClearBillController {
       providerName: "",
       facilityType: "",
       serviceDate: "",
+      region: "national",
+      regionLabel: "US National Avg",
       items: [],
       excludedIndices: new Set(),
       findings: null,
       totalBilled: 0,
       totalBenchmark: null,
       potentialSavings: null,
+      savingsByType: null,
+      benchmarkedCount: null,
+      catalogSize: null,
       letterTemplate: "",
       summary: ""
     };
@@ -106,6 +114,7 @@ class ClearBillController {
       providerName: this.state.providerName,
       facilityType: this.state.facilityType,
       serviceDate: this.state.serviceDate,
+      region: this.state.region,
       items: this.state.items.map((it) => ({
         cpt: it.cpt,
         description: it.description,
@@ -114,7 +123,7 @@ class ClearBillController {
         billed: it.billed,
         serviceDate: it.serviceDate
       })),
-      summary: `Loaded ${this.state.items.length} sanitized CPT lines (zero PHI).`
+      summary: `Loaded ${this.state.items.length} sanitized CPT/HCPCS lines (region=${this.state.region}, zero PHI).`
     };
   }
 
@@ -204,7 +213,16 @@ class ClearBillController {
     });
   }
 
-  applyAuditFindings({ findings, totalBilled, totalBenchmark, potentialSavings }) {
+  applyAuditFindings({
+    findings,
+    totalBilled,
+    totalBenchmark,
+    potentialSavings,
+    regionLabel,
+    savingsByType,
+    benchmarkedCount,
+    catalogSize
+  }) {
     const normalized = this._normalizeAuditFindings(findings);
     const computedBilled = Number(normalized.reduce((s, f) => s + Number(f.billed || 0), 0).toFixed(2));
     const computedBenchmark = Number(normalized.reduce((s, f) => s + Number(f.fairEstimate ?? f.billed ?? 0), 0).toFixed(2));
@@ -215,6 +233,13 @@ class ClearBillController {
     this.state.totalBilled = Number.isFinite(Number(totalBilled)) && Number(totalBilled) > 0 ? Number(totalBilled) : computedBilled;
     this.state.totalBenchmark = Number.isFinite(Number(totalBenchmark)) ? Number(totalBenchmark) : computedBenchmark;
     this.state.potentialSavings = Number.isFinite(Number(potentialSavings)) ? Number(potentialSavings) : computedSavings;
+    this.state.regionLabel = regionLabel || this.state.regionLabel;
+    this.state.savingsByType = savingsByType || null;
+    this.state.benchmarkedCount =
+      typeof benchmarkedCount === "number"
+        ? benchmarkedCount
+        : normalized.filter((f) => f.referenceRate !== null).length;
+    this.state.catalogSize = typeof catalogSize === "number" ? catalogSize : this.state.catalogSize;
     this.renderTable();
     this.renderKPIs();
     this.renderCRUSEChart();
@@ -270,6 +295,8 @@ class ClearBillController {
     this.state.totalBilled = 0;
     this.state.totalBenchmark = null;
     this.state.potentialSavings = null;
+    this.state.savingsByType = null;
+    this.state.benchmarkedCount = null;
     this.state.letterTemplate = "";
     this.state.summary = "Workspace cleared. Load a sample statement, paste a raw bill, or add CPT items.";
 
@@ -301,12 +328,14 @@ class ClearBillController {
     this.state.totalBilled = sample.items.reduce((acc, it) => acc + Number(it.billed || 0), 0);
     this.state.totalBenchmark = null;
     this.state.potentialSavings = null;
+    this.state.savingsByType = null;
+    this.state.benchmarkedCount = null;
     this.state.letterTemplate = "";
     this.state.summary = `Loaded **${sample.label}**. Select **Run audit** to check duplicates locally and request consent to query FairCare Reference Peer.`;
 
     this.resetPipeline();
     this.firewall.clear();
-    this.firewall.setPrivateFields(sample.privatePatient);
+    this.firewall.setPrivateFields({ ...sample.privatePatient, region: this.state.region });
 
     $("providerInput").value = sample.providerName;
     $("patientNameInput").value = sample.privatePatient.patient_name;
@@ -358,12 +387,12 @@ class ClearBillController {
   renderKPIs() {
     const billed = this.state.items.reduce((acc, it) => acc + Number(it.billed || 0), 0);
     $("kpiBilled").textContent = fmtMoney(billed);
-    $("kpiLineCount").textContent = `${this.state.items.length} CPT lines`;
+    $("kpiLineCount").textContent = `${this.state.items.length} CPT/HCPCS lines`;
 
     const pctEl = $("kpiSavingsPct");
     if (this.state.totalBenchmark !== null) {
       $("kpiBenchmark").textContent = fmtMoney(this.state.totalBenchmark);
-      $("kpiPeerStatus").textContent = "Benchmarked via FairCare Peer";
+      $("kpiPeerStatus").textContent = `FairCare Peer · ${this.state.regionLabel}`;
       $("kpiSavings").textContent = fmtMoney(this.state.potentialSavings);
       const pct = billed > 0 ? Math.round((this.state.potentialSavings / billed) * 100) : 0;
       pctEl.textContent = `${pct}% off`;
@@ -382,7 +411,7 @@ class ClearBillController {
     }
 
     const privateKeys = Object.keys(this.firewall.getPrivateSnapshot()).filter(
-      (k) => !["locale", "currency"].includes(k)
+      (k) => !NON_PHI_VAULT_KEYS.has(k)
     );
     $("kpiPrivateCount").textContent = `${privateKeys.length} fields`;
   }
@@ -425,7 +454,9 @@ class ClearBillController {
 
       const tdCpt = document.createElement("td");
       const badge = document.createElement("span");
-      badge.className = "cpt-badge";
+      const isHcpcs = /^[A-V]\d{4}$/i.test(String(item.cpt || ""));
+      badge.className = isHcpcs ? "cpt-badge hcpcs" : "cpt-badge";
+      badge.title = isHcpcs ? "HCPCS Level II code" : "CPT 5-digit code";
       badge.textContent = item.cpt;
       tdCpt.appendChild(badge);
 
@@ -476,7 +507,17 @@ class ClearBillController {
 
       const tdRef = document.createElement("td");
       tdRef.className = "num";
-      tdRef.textContent = finding && finding.referenceRate !== null ? fmtMoney(finding.fairEstimate) : "--";
+      if (finding && finding.referenceRate !== null) {
+        tdRef.textContent = fmtMoney(finding.fairEstimate);
+      } else if (finding) {
+        const note = document.createElement("span");
+        note.className = "unmatched-note";
+        note.title = "Not in FairCare reference catalog; still audited locally for duplicates and arithmetic.";
+        note.textContent = "Local only";
+        tdRef.appendChild(note);
+      } else {
+        tdRef.textContent = "--";
+      }
 
       const tdSave = document.createElement("td");
       tdSave.className = "num";
@@ -495,18 +536,46 @@ class ClearBillController {
 
   renderCRUSEChart() {
     const chart = $("cruseChart");
+    const breakdownEl = $("savingsBreakdown");
     chart.innerHTML = "";
     const findings = this.state.findings;
     if (!findings || findings.length === 0) {
       $("chartBadge").textContent = "Ready";
+      if (breakdownEl) {
+        breakdownEl.style.display = "none";
+        breakdownEl.innerHTML = "";
+      }
       const p = document.createElement("p");
       p.className = "muted";
-      p.textContent = "Run the audit to compare each CPT line against public reference rates.";
+      p.textContent = "Run the audit to compare each CPT/HCPCS line against public reference rates.";
       chart.appendChild(p);
       return;
     }
 
     $("chartBadge").textContent = `Savings: ${fmtMoney(this.state.potentialSavings)}`;
+
+    if (breakdownEl) {
+      const sb = this.state.savingsByType || { duplicate: 0, unbundled: 0, highMarkup: 0, mathError: 0 };
+      const matched = this.state.benchmarkedCount ?? findings.filter((f) => f.referenceRate !== null).length;
+      const pills = [
+        { label: "Duplicates", val: fmtMoney(sb.duplicate || 0), cls: sb.duplicate > 0 ? "savings" : "" },
+        { label: "NCCI unbundling", val: fmtMoney(sb.unbundled || 0), cls: sb.unbundled > 0 ? "savings" : "" },
+        { label: "High markups", val: fmtMoney(sb.highMarkup || 0), cls: sb.highMarkup > 0 ? "savings" : "" },
+        { label: "Catalog coverage", val: `${matched}/${findings.length} · ${this.state.regionLabel}`, cls: "peer" }
+      ];
+      breakdownEl.innerHTML = "";
+      pills.forEach((p) => {
+        const span = document.createElement("span");
+        span.className = `breakdown-pill ${p.cls}`.trim();
+        span.append(document.createTextNode(`${p.label}: `));
+        const st = document.createElement("strong");
+        st.textContent = p.val;
+        span.appendChild(st);
+        breakdownEl.appendChild(span);
+      });
+      breakdownEl.style.display = "flex";
+    }
+
     const maxVal = Math.max(...findings.map((f) => Math.max(f.billed, f.fairEstimate || 0)), 1);
 
     findings.forEach((f) => {
@@ -516,7 +585,7 @@ class ClearBillController {
       const code = document.createElement("div");
       code.className = "mono";
       code.style.fontWeight = "700";
-      code.textContent = `CPT ${f.cpt}`;
+      code.textContent = /^[A-V]\d{4}$/i.test(f.cpt) ? `HCPCS ${f.cpt}` : `CPT ${f.cpt}`;
 
       const track = document.createElement("div");
       track.className = "bar-track";
@@ -644,27 +713,44 @@ class ClearBillController {
 
     const handleFile = async (file) => {
       if (!file) return;
+      const scannedNotice = $("scannedPdfNotice");
+      if (scannedNotice) {
+        scannedNotice.style.display = "none";
+        scannedNotice.textContent = "";
+      }
       dropStatus.textContent = `Reading ${file.name} locally in browser memory...`;
       try {
         let extractedText = "";
         const isPdf = file.type === "application/pdf" || /\.pdf$/i.test(file.name);
         if (isPdf) {
           const buf = await file.arrayBuffer();
-          extractedText = await extractTextFromPdfBytes(new Uint8Array(buf));
+          const pdfInfo = await inspectPdfBytes(new Uint8Array(buf));
+          if (pdfInfo.scannedPdfDetected) {
+            if (scannedNotice) {
+              scannedNotice.textContent =
+                `Scanned image-only PDF detected (${pdfInfo.imageStreamCount} image stream(s), 0 selectable text streams). ClearBill Desk never uploads patient records to cloud OCR servers. Copy text from your patient portal or use your device's built-in text selection (Preview / Live Text / Chrome) and paste lines below.`;
+              scannedNotice.style.display = "block";
+            }
+            dropStatus.textContent = `${file.name}: scanned image PDF detected (zero bytes uploaded).`;
+            this.showToast("Scanned image PDF detected. Paste text lines below or try the sample PDF.");
+            return;
+          }
+          extractedText = pdfInfo.text;
           if (!extractedText) {
-            throw new Error("No extractable text found in this PDF (scanned image PDFs need OCR first).");
+            throw new Error("No extractable text found in this PDF.");
           }
         } else {
           extractedText = await file.text();
         }
         $("rawBillTextarea").value = extractedText;
         const parsed = parseBillText(extractedText, this.firewall);
+        this.firewall.setPrivateFields({ region: this.state.region });
         if (parsed.items.length > 0) {
-          dropStatus.textContent = `${file.name}: extracted ${parsed.items.length} CPT lines, scrubbed ${parsed.redactedFields.length} PII fields locally.`;
+          dropStatus.textContent = `${file.name}: extracted ${parsed.items.length} CPT/HCPCS lines, scrubbed ${parsed.redactedFields.length} PII fields locally.`;
           loadParsedResult(parsed, file.name);
         } else {
           dropStatus.textContent = `${file.name} extracted into text box below; review lines and click load.`;
-          this.showToast("Text extracted locally. Check CPT + dollar formatting below, then click load.");
+          this.showToast("Text extracted locally. Check CPT/HCPCS + dollar formatting below, then click load.");
         }
       } catch (err) {
         dropStatus.textContent = `Local read error: ${err.message}`;
@@ -676,6 +762,11 @@ class ClearBillController {
 
     $("openPasteBtn").addEventListener("click", () => {
       dropStatus.textContent = "Parsed locally in your browser (0 bytes uploaded)";
+      const scannedNotice = $("scannedPdfNotice");
+      if (scannedNotice) {
+        scannedNotice.style.display = "none";
+        scannedNotice.textContent = "";
+      }
       modal.classList.add("open");
       $("rawBillTextarea").focus();
     });
@@ -724,6 +815,7 @@ class ClearBillController {
         return;
       }
       const parsed = parseBillText(raw, this.firewall);
+      this.firewall.setPrivateFields({ region: this.state.region });
       loadParsedResult(parsed, "pasted text");
     });
   }
@@ -738,7 +830,7 @@ class ClearBillController {
       $("consentPreview").textContent = preview || "(no text payload)";
 
       const blocked = Object.keys(this.firewall.getPrivateSnapshot()).filter(
-        (k) => !["locale", "currency"].includes(k)
+        (k) => !NON_PHI_VAULT_KEYS.has(k)
       );
       $("consentStripped").textContent = blocked.length
         ? `Blocked: ${blocked.join(", ")}`
@@ -803,6 +895,14 @@ class ClearBillController {
     $("providerInput").addEventListener("input", (e) => {
       this.state.providerName = e.target.value;
     });
+    $("regionSelect").addEventListener("change", (e) => {
+      this.state.region = e.target.value;
+      const opt = e.target.selectedOptions?.[0];
+      this.state.regionLabel = opt ? opt.textContent.replace(/\s*\([^)]*\)\s*$/, "") : this.state.region;
+      this.firewall.setPrivateFields({ region: this.state.region });
+      this.renderPrivacyDiff();
+      this.showToast(`Pricing region set to ${this.state.regionLabel}. Run audit to apply regional rates.`);
+    });
     $("patientNameInput").addEventListener("input", (e) => {
       this.firewall.setPrivateFields({ patient_name: e.target.value });
       this.renderKPIs();
@@ -817,11 +917,11 @@ class ClearBillController {
     });
 
     $("addLineBtn").addEventListener("click", () => {
-      const cpt = $("newCptInput").value.trim().replace(/[^0-9]/g, "");
+      const cpt = $("newCptInput").value.trim().replace(/[^a-zA-Z0-9]/g, "").toUpperCase();
       const desc = $("newDescInput").value.trim();
       const amt = Number($("newAmtInput").value);
-      if (cpt.length !== 5 || !desc || !(amt > 0)) {
-        this.showToast("Enter a 5-digit CPT code, description, and billed amount.");
+      if (!BILLING_CODE_RE.test(cpt) || !desc || !(amt > 0)) {
+        this.showToast("Enter a 5-digit CPT or HCPCS code (e.g. 93000, J2405), description, and billed amount.");
         return;
       }
       this.state.items.push({
@@ -838,7 +938,7 @@ class ClearBillController {
       $("newAmtInput").value = "";
       this.renderTable();
       this.renderKPIs();
-      this.showToast(`Added CPT ${cpt} (${fmtMoney(amt)}).`);
+      this.showToast(`Added code ${cpt} (${fmtMoney(amt)}).`);
     });
 
     const executeAudit = async (queryText) => {
@@ -906,6 +1006,29 @@ class ClearBillController {
       } catch {
         this.showToast("Copy unavailable in this context; select text manually.");
       }
+    });
+
+    $("printLetterBtn").addEventListener("click", () => {
+      const text = $("disputeLetterArea").value.trim();
+      if (!text) {
+        this.showToast("Run an audit first to draft a dispute letter.");
+        return;
+      }
+      const win = window.open("", "_blank", "width=820,height=900");
+      if (!win) {
+        this.showToast("Allow pop-ups to print or save as PDF.");
+        return;
+      }
+      const doc = win.document;
+      doc.title = "ClearBill Desk | Itemized Medical Billing Dispute Letter";
+      const style = doc.createElement("style");
+      style.textContent = "body{font-family:Georgia,serif;max-width:720px;margin:40px auto;padding:0 24px;line-height:1.6;color:#111;} pre{white-space:pre-wrap;font-family:inherit;font-size:13.5px;}";
+      doc.head.appendChild(style);
+      const pre = doc.createElement("pre");
+      pre.textContent = text;
+      doc.body.appendChild(pre);
+      win.focus();
+      win.print();
     });
 
     $("exportPacketBtn").addEventListener("click", async () => {

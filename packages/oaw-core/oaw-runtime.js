@@ -1268,7 +1268,7 @@ export class OpenAgenticRuntime {
     if (!schema || schema.type !== "object" || !schema.properties) return {};
     const args = {};
     const text = String(inputText || "");
-    const fiveDigitTokens = Array.from(new Set(text.match(/\b\d{5}\b/g) || []));
+    const codeTokens = Array.from(new Set(text.match(/\b(?:\d{5}|[A-Z]\d{4})\b/g) || []));
     const wordTokens = Array.from(new Set(text.match(/\b[A-Za-z0-9_-]{3,}\b/g) || [])).slice(0, 12);
 
     for (const [key, prop] of Object.entries(schema.properties)) {
@@ -1277,10 +1277,10 @@ export class OpenAgenticRuntime {
         continue;
       }
       if (prop.type === "array") {
-        if (fiveDigitTokens.length > 0 && /code|id|zip|item/i.test(key)) {
-          args[key] = fiveDigitTokens;
-        } else if (fiveDigitTokens.length > 0) {
-          args[key] = fiveDigitTokens;
+        if (codeTokens.length > 0 && /code|id|zip|item/i.test(key)) {
+          args[key] = codeTokens;
+        } else if (codeTokens.length > 0) {
+          args[key] = codeTokens;
         } else if (wordTokens.length > 0) {
           args[key] = wordTokens;
         }

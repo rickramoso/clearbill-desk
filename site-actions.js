@@ -12,7 +12,7 @@ export function registerActions(actions, controller) {
   actions.register({
     name: "get_bill_workspace",
     description:
-      "Reads the current sanitized itemized medical bill lines (CPT codes, descriptions, quantities, billed amounts) and facility metadata. Patient PII/PHI stays in local sly_data and is NOT returned here.",
+      "Reads the current sanitized itemized medical bill lines (CPT/HCPCS codes, descriptions, quantities, billed amounts), US pricing region, and facility metadata. Patient PII/PHI stays in local sly_data and is NOT returned here.",
     effect: "read",
     inputSchema: {
       type: "object",
@@ -41,6 +41,7 @@ export function registerActions(actions, controller) {
               description: { type: "string" },
               billed: { type: "number" },
               referenceRate: { type: ["number", "null"] },
+              inCatalog: { type: "boolean" },
               fairEstimate: { type: "number" },
               lineSavings: { type: "number" },
               flags: {
@@ -59,7 +60,11 @@ export function registerActions(actions, controller) {
         },
         totalBilled: { type: "number" },
         totalBenchmark: { type: "number" },
-        potentialSavings: { type: "number" }
+        potentialSavings: { type: "number" },
+        regionLabel: { type: "string" },
+        benchmarkedCount: { type: "number" },
+        catalogSize: { type: ["number", "null"] },
+        savingsByType: { type: "object" }
       }
     },
     execute: (args) => controller.applyAuditFindings(args)

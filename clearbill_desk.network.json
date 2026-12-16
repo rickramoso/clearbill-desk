@@ -27,7 +27,7 @@
       "phone"
     ],
     "destination_allow": {
-      "faircare_tariff": ["locale", "currency"]
+      "faircare_tariff": ["locale", "currency", "region"]
     }
   },
   "link_labels": {
