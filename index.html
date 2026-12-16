@@ -6,14 +6,14 @@
   <title>ClearBill Desk | Browser medical bill auditor</title>
   <meta name="description" content="Audit hospital bills for duplicate codes, unbundling, and high markups inside your browser without uploading personal records." />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Cpath d='M5 2.5h11.5L23.5 9.5V24a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 24V4A1.5 1.5 0 0 1 5 2.5Z' fill='%23fff' stroke='%2316181d' stroke-width='2'/%3E%3Cpath d='M16.5 2.5V9.5h7L16.5 2.5Z' fill='%230f5c54'/%3E%3Crect x='7' y='11.5' width='9' height='2.2' rx='1' fill='%2316181d'/%3E%3Crect x='7' y='15.8' width='12.5' height='2.2' rx='1' fill='%23b42318'/%3E%3Crect x='7' y='20.1' width='7' height='2.2' rx='1' fill='%230f5c54'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="./styles.css?v=6" />
+  <link rel="stylesheet" href="./styles.css?v=7" />
 </head>
 <body>
   <header class="topbar">
     <div class="topbar-inner">
       <div class="brand-group">
         <div class="brand-mark" aria-hidden="true">
-          <svg class="brand-svg" viewBox="0 0 28 28" width="25" height="25" fill="none">
+          <svg class="brand-svg" viewBox="0 0 28 28" width="22" height="22" fill="none">
             <path d="M5.5 2.5H16.5L23 9V24C23 24.8284 22.3284 25.5 21.5 25.5H5.5C4.67157 25.5 4 24.8284 4 24V4C4 3.17157 4.67157 2.5 5.5 2.5Z" fill="#ffffff" stroke="#16181d" stroke-width="1.8" stroke-linejoin="round"/>
             <path d="M16.5 2.5V9H23L16.5 2.5Z" fill="#0f5c54"/>
             <rect x="7.5" y="11.5" width="8.5" height="2" rx="1" fill="#16181d"/>
@@ -32,7 +32,6 @@
 
       <div class="topbar-right">
         <button id="openSettingsBtn" class="mode-btn" type="button" title="Configure optional model router (BYOK)">
-          <svg class="ic sm" viewBox="0 0 24 24"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
           <span id="runtimeModePill">Local engine</span>
         </button>
         <a class="peer-link" href="https://faircare-reference-peer.ricardoramos3110.workers.dev/" target="_blank" rel="noopener">
@@ -44,57 +43,56 @@
   </header>
 
   <main class="page">
-    <section class="desk-header" aria-label="ClearBill Desk summary">
-      <div class="desk-header-copy">
-        <h2 class="desk-title">Audit hospital bills without uploading them.</h2>
-        <p class="desk-sub">Personal details stay in your browser. Only anonymous billing codes are checked against public rates.</p>
-      </div>
-      <div class="desk-actions">
-        <button id="runAuditBtn" class="btn primary lg">
-          <svg class="ic sm" viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"/></svg>
-          <span class="btn-label">Run audit</span>
-        </button>
-        <button id="openPasteBtn" class="btn lg">Import PDF or text</button>
-      </div>
-    </section>
-
-    <section class="ledger-strip" aria-label="Audit metrics">
-      <div class="ledger-cell">
-        <div class="ledger-label">Billed</div>
-        <div class="ledger-value" id="kpiBilled">$0.00</div>
-        <div class="ledger-hint" id="kpiLineCount">0 items</div>
-      </div>
-
-      <div class="ledger-cell">
-        <div class="ledger-label">Fair reference</div>
-        <div class="ledger-value brand" id="kpiBenchmark">--</div>
-        <div class="ledger-hint" id="kpiPeerStatus">Not audited yet</div>
-      </div>
-
-      <div class="ledger-cell savings-cell">
-        <div class="ledger-label">Disputable</div>
-        <div class="ledger-value-row">
-          <div class="ledger-value savings" id="kpiSavings">--</div>
-          <span class="delta-tag" id="kpiSavingsPct" style="display:none;">0%</span>
-        </div>
-        <div class="ledger-hint" id="kpiFlagCount">Ready</div>
-      </div>
-
-      <div class="ledger-cell">
-        <div class="ledger-label">Private fields</div>
-        <div class="ledger-value" id="kpiPrivateCount">0 local</div>
-        <div class="ledger-hint">Never uploaded</div>
-      </div>
-    </section>
-
     <!-- TAB 1: AUDIT -->
     <section id="tab-desk" class="tab-panel active">
+      <div class="desk-header" aria-label="ClearBill Desk summary">
+        <div class="desk-header-copy">
+          <h2 class="desk-title">Audit hospital bills without uploading them.</h2>
+          <p class="desk-sub">Personal details stay in your browser. Only anonymous billing codes are checked against public rates.</p>
+        </div>
+        <div class="desk-actions">
+          <button id="runAuditBtn" class="btn primary lg">
+            <span class="btn-label">Run audit</span>
+          </button>
+          <button id="openPasteBtn" class="btn lg">Import PDF or text</button>
+        </div>
+      </div>
+
+      <div class="ledger-strip" aria-label="Audit metrics">
+        <div class="ledger-cell">
+          <div class="ledger-label">Billed</div>
+          <div class="ledger-value" id="kpiBilled">$0.00</div>
+          <div class="ledger-hint" id="kpiLineCount">0 items</div>
+        </div>
+
+        <div class="ledger-cell">
+          <div class="ledger-label">Fair reference</div>
+          <div class="ledger-value" id="kpiBenchmark">--</div>
+          <div class="ledger-hint" id="kpiPeerStatus">Not audited yet</div>
+        </div>
+
+        <div class="ledger-cell savings-cell">
+          <div class="ledger-label">Disputable</div>
+          <div class="ledger-value-row">
+            <div class="ledger-value savings" id="kpiSavings">--</div>
+            <span class="delta-text" id="kpiSavingsPct" style="display:none;">0%</span>
+          </div>
+          <div class="ledger-hint" id="kpiFlagCount">Ready</div>
+        </div>
+
+        <div class="ledger-cell">
+          <div class="ledger-label">Private fields</div>
+          <div class="ledger-value" id="kpiPrivateCount">0 local</div>
+          <div class="ledger-hint">Never uploaded</div>
+        </div>
+      </div>
+
       <div class="main-grid">
         <div class="stack">
           <div class="panel">
             <div class="panel-head">
               <h2 class="panel-title">Itemized statement</h2>
-              <div class="btn-row" id="sampleButtons"></div>
+              <div class="sample-tabs" id="sampleButtons"></div>
             </div>
 
             <div class="field-grid field-grid-4">
@@ -117,14 +115,14 @@
               <div class="field">
                 <label for="patientNameInput" title="Kept in browser-local sly_data vault, never sent externally">
                   <span>Patient name</span>
-                  <span class="vault-tag">Local</span>
+                  <span class="local-note">Local only</span>
                 </label>
                 <input id="patientNameInput" class="input" type="text" />
               </div>
               <div class="field">
                 <label for="memberIdInput" title="Kept in browser-local sly_data vault, never sent externally">
                   <span>Insurance ID</span>
-                  <span class="vault-tag">Local</span>
+                  <span class="local-note">Local only</span>
                 </label>
                 <input id="memberIdInput" class="input" type="text" />
               </div>
@@ -152,20 +150,20 @@
               <input id="newDescInput" class="input" placeholder="Service description" aria-label="Service description" />
               <input id="newAmtInput" class="input mono" type="number" min="1" placeholder="$ Amount" aria-label="Billed amount" />
               <button id="addLineBtn" class="btn sm">Add</button>
-              <button id="clearWorkspaceBtn" class="btn sm danger">Clear</button>
+              <button id="clearWorkspaceBtn" class="btn sm danger-ghost">Clear</button>
             </div>
           </div>
 
           <div class="panel">
             <div class="panel-head">
               <h2 class="panel-title">Price comparison</h2>
-              <span class="status-tag neutral" id="chartBadge">Ready</span>
+              <span class="meta-text" id="chartBadge">Ready</span>
             </div>
             <div class="chart-legend">
               <span><i class="dot billed"></i>Billed</span>
               <span><i class="dot fair"></i>Reference</span>
             </div>
-            <div id="savingsBreakdown" class="breakdown-strip" style="display:none;"></div>
+            <div id="savingsBreakdown" class="breakdown-line" style="display:none;"></div>
             <div id="cruseChart" class="chart-bars">
               <p class="muted">Run audit to compare each charge against public reference rates.</p>
             </div>
@@ -176,28 +174,18 @@
           <div class="panel">
             <div class="panel-head compact">
               <h2 class="panel-title">Audit</h2>
-            </div>
-
-            <div class="pipeline" id="agentPipeline" aria-label="Audit progress">
-              <div class="pipe-step" data-step="read">
-                <span class="pipe-num">1</span>
-                <span class="pipe-name">Read</span>
-              </div>
-              <div class="pipe-step" data-step="auditor">
-                <span class="pipe-num">2</span>
-                <span class="pipe-name">Audit</span>
-              </div>
-              <div class="pipe-step" data-step="peer">
-                <span class="pipe-num">3</span>
-                <span class="pipe-name">Rates</span>
-              </div>
-              <div class="pipe-step" data-step="drafter">
-                <span class="pipe-num">4</span>
-                <span class="pipe-name">Draft</span>
+              <div class="pipeline" id="agentPipeline" aria-label="Audit progress">
+                <span class="pipe-step" data-step="read"><i class="pipe-dot"></i>Read</span>
+                <span class="pipe-sep">/</span>
+                <span class="pipe-step" data-step="auditor"><i class="pipe-dot"></i>Audit</span>
+                <span class="pipe-sep">/</span>
+                <span class="pipe-step" data-step="peer"><i class="pipe-dot"></i>Rates</span>
+                <span class="pipe-sep">/</span>
+                <span class="pipe-step" data-step="drafter"><i class="pipe-dot"></i>Draft</span>
               </div>
             </div>
 
-            <div id="agentSummaryBox" class="summary-box">
+            <div id="agentSummaryBox" class="summary-text">
               Select <strong>Run audit</strong> to check charges and draft a dispute letter.
             </div>
 
@@ -206,9 +194,12 @@
               <button id="askAgentBtn" class="btn">Ask</button>
             </div>
             <div class="quick-prompts" aria-label="Quick prompts">
-              <button type="button" class="prompt-chip" data-prompt="Only check duplicates and math locally">Duplicates only</button>
-              <button type="button" class="prompt-chip" data-prompt="Explain NCCI bundling for CPT 36415">Explain 36415</button>
-              <button type="button" class="prompt-chip" data-prompt="Export the dispute packet">Export packet</button>
+              <span class="quick-label">Try:</span>
+              <button type="button" class="prompt-link" data-prompt="Only check duplicates and math locally">Duplicates only</button>
+              <span class="quick-sep">·</span>
+              <button type="button" class="prompt-link" data-prompt="Explain NCCI bundling for CPT 36415">Explain 36415</button>
+              <span class="quick-sep">·</span>
+              <button type="button" class="prompt-link" data-prompt="Export the dispute packet">Export packet</button>
             </div>
           </div>
 
@@ -220,9 +211,7 @@
                 Include personal info
               </label>
             </div>
-            <div class="letter-paper">
-              <textarea id="disputeLetterArea" class="textarea" rows="13" placeholder="Run audit to draft a hospital billing dispute letter."></textarea>
-            </div>
+            <textarea id="disputeLetterArea" class="textarea letter-area" rows="14" placeholder="Run audit to draft a hospital billing dispute letter."></textarea>
             <div class="btn-row spread" style="margin-top: 12px;">
               <div class="btn-row">
                 <button id="copyLetterBtn" class="btn sm">Copy</button>
@@ -237,14 +226,22 @@
 
     <!-- TAB 2: PRIVACY AND TRACE -->
     <section id="tab-telemetry" class="tab-panel">
+      <div class="tab-intro">
+        <div>
+          <h2 class="tab-heading">Privacy boundary and execution trace</h2>
+          <p class="muted">Inspect what stays in local browser storage and every call made during an audit.</p>
+        </div>
+        <button id="resetConsentBtn" class="btn sm">Reset consents</button>
+      </div>
+
       <div class="stack">
         <div class="panel">
           <div class="panel-head">
             <div>
-              <h2 class="panel-title">Local sly_data firewall</h2>
-              <p class="muted">Left: private fields kept in this browser. Right: anonymous fields allowed across origins.</p>
+              <h3 class="panel-title">Local sly_data firewall</h3>
+              <p class="muted">Left: fields kept in this browser. Right: anonymous fields allowed across origins.</p>
             </div>
-            <span class="status-tag">Deny-by-default</span>
+            <span class="meta-text ok">Deny-by-default</span>
           </div>
           <div class="diff-grid">
             <div>
@@ -258,16 +255,15 @@
           </div>
         </div>
 
-        <div class="panel">
-          <div class="panel-head">
+        <div class="panel flush-body">
+          <div class="panel-head padded">
             <div>
-              <h2 class="panel-title">Execution trace</h2>
+              <h3 class="panel-title">Execution trace</h3>
               <p class="muted">Agent calls, origin checks, consent decisions, and MCP requests.</p>
             </div>
-            <button id="resetConsentBtn" class="btn sm">Reset consents</button>
           </div>
           <div id="traceList" class="trace-list">
-            <p class="muted">No events yet. Run an audit in the Audit tab.</p>
+            <p class="muted padded-empty">No events yet. Run an audit in the Audit tab.</p>
           </div>
         </div>
       </div>
@@ -275,39 +271,48 @@
 
     <!-- TAB 3: CONFORMANCE -->
     <section id="tab-conformance" class="tab-panel">
+      <div class="tab-intro">
+        <div>
+          <h2 class="tab-heading">OAW MVP 0.3 conformance</h2>
+          <p class="muted">Run browser self-checks against <code>packages/oaw-core</code> or validate any public peer manifest.</p>
+        </div>
+      </div>
+
       <div class="main-grid">
-        <div class="panel">
-          <div class="panel-head">
+        <div class="panel flush-body">
+          <div class="panel-head padded">
             <div>
-              <h2 class="panel-title">OAW MVP 0.3 self-checks</h2>
-              <p class="muted">Seven positive and negative checks executed against <code>packages/oaw-core</code>.</p>
+              <h3 class="panel-title">Runtime self-checks</h3>
+              <p class="muted">Seven positive and negative assertions run live in this tab.</p>
             </div>
             <button id="runConformanceBtn" class="btn primary sm">Run 7 checks</button>
           </div>
           <div id="conformanceResults" class="check-list">
-            <p class="muted">Select <strong>Run 7 checks</strong> to verify schema validation, cycle detection, budgets, origin consent, <code>sly_data</code> isolation, and key redaction.</p>
+            <p class="muted padded-empty">Select <strong>Run 7 checks</strong> to verify schema validation, cycle detection, budgets, origin consent, <code>sly_data</code> isolation, and key redaction.</p>
           </div>
         </div>
 
         <div class="panel">
           <div class="panel-head">
             <div>
-              <h2 class="panel-title">Peer manifest validator</h2>
+              <h3 class="panel-title">Peer manifest validator</h3>
               <p class="muted">Validate any CORS-enabled <code>agent-manifest.json</code> and test its MCP tools live.</p>
             </div>
           </div>
-          <div class="ask-row" style="margin-bottom: 10px;">
+          <div class="ask-row" style="margin-bottom: 8px;">
             <input id="peerInspectUrl" class="input mono" value="https://faircare-reference-peer.ricardoramos3110.workers.dev/agent-manifest.json" aria-label="Peer manifest URL" />
             <button id="peerInspectBtn" class="btn primary sm">Validate</button>
           </div>
-          <div class="btn-row" style="margin-bottom: 12px;">
-            <button class="btn sm peer-quick" data-url="https://faircare-reference-peer.ricardoramos3110.workers.dev/agent-manifest.json">FairCare Peer</button>
-            <button class="btn sm peer-quick" data-url="./agent-manifest.json">ClearBill local</button>
+          <div class="quick-prompts" style="margin-bottom: 12px;">
+            <span class="quick-label">Presets:</span>
+            <button type="button" class="prompt-link peer-quick" data-url="https://faircare-reference-peer.ricardoramos3110.workers.dev/agent-manifest.json">FairCare Peer</button>
+            <span class="quick-sep">·</span>
+            <button type="button" class="prompt-link peer-quick" data-url="./agent-manifest.json">ClearBill local</button>
           </div>
           <div id="peerValidationBadge" style="margin-bottom: 10px;"></div>
           <div id="peerLiveBox" class="peer-live-box" style="display: none;">
             <div class="code-label">Live cross-origin query</div>
-            <div class="ask-row">
+            <div class="ask-row" style="margin-bottom: 0;">
               <input id="peerLiveQuery" class="input" placeholder="Anonymous query for this peer" aria-label="Live peer query" />
               <button id="peerRunLiveBtn" class="btn primary sm">Test peer</button>
             </div>
@@ -333,11 +338,8 @@
   <div id="settingsModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
     <div class="modal">
       <div class="modal-top">
-        <div>
-          <div class="modal-kicker">Model settings</div>
-          <h3 id="settingsTitle">Inference router (optional)</h3>
-        </div>
-        <span class="status-tag neutral" id="byokSummaryTag">Local active</span>
+        <h3 id="settingsTitle">Model settings</h3>
+        <span class="meta-text" id="byokSummaryTag">Local active</span>
       </div>
       <p class="muted" style="margin: 0 0 14px;">
         ClearBill runs locally with no API key. Add a router key to use an external model; keys stay in this browser.
@@ -373,7 +375,7 @@
         </div>
       </div>
       <div class="modal-actions spread">
-        <button id="deleteByokBtn" class="btn danger sm" type="button">Delete key</button>
+        <button id="deleteByokBtn" class="btn danger-ghost sm" type="button">Delete key</button>
         <div class="btn-row">
           <button id="settingsCloseBtn" class="btn sm" type="button">Close</button>
           <button id="saveByokBtn" class="btn primary sm" type="button">Save settings</button>
@@ -385,7 +387,6 @@
   <!-- IMPORT PDF OR RAW BILL MODAL -->
   <div id="pasteModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="pasteTitle">
     <div class="modal">
-      <div class="modal-kicker">Browser-local import</div>
       <h3 id="pasteTitle">Import a PDF, CSV, or bill text</h3>
       <p class="muted">Files stay in browser memory with zero uploads. Personal details are scrubbed locally before parsing.</p>
       <div id="pdfDropzone" class="dropzone" tabindex="0" role="button" aria-label="Upload PDF, CSV, or text medical bill">
@@ -411,18 +412,17 @@
   <!-- ORIGIN CONSENT MODAL -->
   <div id="consentModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="consentTitle">
     <div class="modal">
-      <div class="modal-kicker">External site permission</div>
       <h3 id="consentTitle">Check rates on FairCare Peer?</h3>
       <p class="muted">Personal details and API keys never leave this browser.</p>
       <div class="modal-meta">
-        <div><strong>Site:</strong> <code id="consentOrigin"></code></div>
-        <div><strong>Network:</strong> <code id="consentTarget"></code></div>
-        <div><strong>Purpose:</strong> <span id="consentPurpose"></span></div>
-        <div><strong>Sending:</strong> <code id="consentPreview"></code></div>
-        <div><strong>Kept local:</strong> <span id="consentStripped" class="status-tag"></span></div>
+        <div><strong>Site</strong> <code id="consentOrigin"></code></div>
+        <div><strong>Network</strong> <code id="consentTarget"></code></div>
+        <div><strong>Purpose</strong> <span id="consentPurpose"></span></div>
+        <div><strong>Sending</strong> <code id="consentPreview"></code></div>
+        <div><strong>Kept local</strong> <span id="consentStripped" class="meta-text ok"></span></div>
       </div>
       <div class="modal-actions">
-        <button id="consentDenyBtn" class="btn danger">Decline</button>
+        <button id="consentDenyBtn" class="btn danger-ghost">Decline</button>
         <button id="consentOnceBtn" class="btn">Allow once</button>
         <button id="consentSessionBtn" class="btn primary">Allow this session</button>
       </div>
@@ -432,14 +432,13 @@
   <!-- HITL IRREVERSIBLE ACTION MODAL -->
   <div id="confirmModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
     <div class="modal">
-      <div class="modal-kicker danger">Confirmation required</div>
       <h3 id="confirmTitle">Confirm action</h3>
       <p class="muted" id="confirmDesc"></p>
       <div class="modal-meta">
-        <div><strong>Action:</strong> <code id="confirmActionName"></code></div>
-        <div><strong>Origin:</strong> <code id="confirmOrigin"></code></div>
-        <div><strong>Request ID:</strong> <code id="confirmReqId"></code></div>
-        <div><strong>Arguments:</strong> <code id="confirmArgs"></code></div>
+        <div><strong>Action</strong> <code id="confirmActionName"></code></div>
+        <div><strong>Origin</strong> <code id="confirmOrigin"></code></div>
+        <div><strong>Request ID</strong> <code id="confirmReqId"></code></div>
+        <div><strong>Arguments</strong> <code id="confirmArgs"></code></div>
       </div>
       <div class="modal-actions">
         <button id="confirmCancelBtn" class="btn">Cancel</button>
@@ -450,6 +449,6 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script type="module" src="./app.js?v=6"></script>
+  <script type="module" src="./app.js?v=7"></script>
 </body>
 </html>

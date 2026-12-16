@@ -661,7 +661,7 @@ function renderHomePage() {
   const rows = Object.entries(CPT_RATES)
     .map(
       ([code, info]) =>
-        `<tr data-code="${code}" data-cat="${info.category}" data-med="${info.medicareRate}" data-fair="${info.fairRate}" data-name="${info.name.toLowerCase()}"><td class="mono">${code}</td><td>${info.name}</td><td><span class="cat-pill">${info.category}</span></td><td class="num med-cell">$${info.medicareRate}</td><td class="num fair-cell">$${info.fairRate}</td></tr>`
+        `<tr data-code="${code}" data-cat="${info.category}" data-med="${info.medicareRate}" data-fair="${info.fairRate}" data-name="${info.name.toLowerCase()}"><td class="mono">${code}</td><td>${info.name}</td><td class="cat-text">${info.category}</td><td class="num med-cell">$${info.medicareRate}</td><td class="num fair-cell">$${info.fairRate}</td></tr>`
     )
     .join("");
 
@@ -675,36 +675,36 @@ function renderHomePage() {
     @import url("https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap");
     body { font-family: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; margin: 0; background: #f7f6f2; color: #16181d; line-height: 1.5; font-size: 14px; }
     .wrap { max-width: 1000px; margin: 0 auto; padding: 32px 20px 56px; }
-    .kicker { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: #145374; }
-    h1 { font-family: "Newsreader", Georgia, serif; margin: 6px 0 8px; font-size: 28px; font-weight: 500; letter-spacing: -0.02em; }
+    h1 { font-family: "Newsreader", Georgia, serif; margin: 0 0 8px; font-size: 27px; font-weight: 500; letter-spacing: -0.02em; }
     .muted { color: #555a66; margin: 0 0 18px; }
-    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-bottom: 18px; }
-    .stat { background: #fff; border: 1px solid #e3e0d8; border-radius: 8px; padding: 12px 14px; }
-    .stat-k { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: #656a75; font-weight: 600; }
-    .stat-v { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 20px; font-weight: 600; color: #145374; margin-top: 2px; }
-    .links { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 20px; font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 12px; }
-    .links a { color: #145374; text-decoration: none; background: #ffffff; border: 1px solid #d5d2c8; padding: 5px 10px; border-radius: 5px; }
-    .links a:hover { background: #eef5f9; }
-    .card { background: #ffffff; border: 1px solid #e3e0d8; border-radius: 8px; padding: 18px 20px; margin-bottom: 16px; }
-    h2 { margin: 0 0 6px; font-size: 15px; font-weight: 600; }
+    .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); background: #fff; border: 1px solid #e3e0d8; border-radius: 6px; margin-bottom: 18px; overflow: hidden; }
+    .stat { padding: 14px 16px; border-right: 1px solid #e3e0d8; }
+    .stat:last-child { border-right: none; }
+    @media (max-width: 700px) { .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .stat { border-bottom: 1px solid #e3e0d8; } }
+    .stat-k { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: #686d78; font-weight: 600; }
+    .stat-v { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 20px; font-weight: 600; color: #16181d; margin-top: 2px; }
+    .links { display: flex; gap: 14px; flex-wrap: wrap; margin-bottom: 20px; font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 12px; }
+    .links a { color: #0f5c54; text-decoration: none; }
+    .links a:hover { text-decoration: underline; }
+    .card { background: #ffffff; border: 1px solid #e3e0d8; border-radius: 6px; padding: 18px 20px; margin-bottom: 16px; }
+    h2 { margin: 0 0 6px; font-size: 14.5px; font-weight: 600; }
     .toolbar { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0 14px; }
-    input, select { font-family: inherit; font-size: 13px; padding: 7px 10px; border: 1px solid #d5d2c8; border-radius: 6px; background: #fff; color: #16181d; }
+    input, select { font-family: inherit; font-size: 13px; padding: 7px 10px; border: 1px solid #cbc6ba; border-radius: 5px; background: #fff; color: #16181d; }
     input { flex: 1 1 220px; }
-    .table-scroll { max-height: 480px; overflow-y: auto; border: 1px solid #e3e0d8; border-radius: 6px; }
+    .table-scroll { max-height: 480px; overflow-y: auto; border: 1px solid #e3e0d8; border-radius: 5px; }
     table { width: 100%; border-collapse: collapse; font-size: 13px; }
     th, td { padding: 8px 10px; border-bottom: 1px solid #e3e0d8; text-align: left; }
-    th { position: sticky; top: 0; background: #faf9f6; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: #656a75; z-index: 1; }
-    .cat-pill { display: inline-block; font-size: 11px; padding: 2px 7px; border-radius: 4px; background: #f0eee8; color: #3f434d; }
+    th { position: sticky; top: 0; background: #faf9f6; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: #686d78; z-index: 1; }
+    .cat-text { font-size: 12px; color: #686d78; }
     .mono { font-family: "IBM Plex Mono", ui-monospace, monospace; font-weight: 600; }
     .num { text-align: right; font-family: "IBM Plex Mono", ui-monospace, monospace; }
-    button { background: #145374; color: #ffffff; border: none; padding: 8px 14px; border-radius: 6px; font-family: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
-    button:hover { background: #0f3f59; }
-    pre { background: #16181d; color: #e7e5df; padding: 14px; border-radius: 6px; overflow-x: auto; font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 12px; margin-bottom: 0; max-height: 300px; }
+    button { background: #0f5c54; color: #ffffff; border: none; padding: 7.5px 14px; border-radius: 5px; font-family: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+    button:hover { background: #0b4741; }
+    pre { background: #faf9f6; color: #16181d; border: 1px solid #e3e0d8; padding: 13px; border-radius: 5px; overflow-x: auto; font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 12px; margin-bottom: 0; max-height: 300px; }
   </style>
 </head>
 <body>
   <div class="wrap">
-    <div class="kicker">OAW MVP 0.3 · Public MCP peer</div>
     <h1>FairCare Reference Peer</h1>
     <p class="muted">Public CPT and HCPCS reference rates, NCCI bundling rules, and patient billing rights. Used by <a href="https://clearbill-desk.ricardoramos3110.workers.dev/">ClearBill Desk</a> without receiving personal data.</p>
 

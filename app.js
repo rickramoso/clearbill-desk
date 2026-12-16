@@ -1,13 +1,13 @@
-import { OpenAgenticRuntime } from "./packages/oaw-core/oaw-runtime.js?v=6";
-import { SlyDataFirewall } from "./packages/oaw-core/sly-firewall.js?v=6";
-import { registerActions } from "./site-actions.js?v=6";
-import { registerClearBillLocalExecutors } from "./clearbill-engine.js?v=6";
+import { OpenAgenticRuntime } from "./packages/oaw-core/oaw-runtime.js?v=7";
+import { SlyDataFirewall } from "./packages/oaw-core/sly-firewall.js?v=7";
+import { registerActions } from "./site-actions.js?v=7";
+import { registerClearBillLocalExecutors } from "./clearbill-engine.js?v=7";
 import {
   inspectPdfBytes,
   parseBillText,
   generateSampleHospitalBillPdfBytes
-} from "./bill-parser.js?v=6";
-import { SAMPLE_BILLS } from "./sample-bills.js?v=6";
+} from "./bill-parser.js?v=7";
+import { SAMPLE_BILLS } from "./sample-bills.js?v=7";
 
 const NON_PHI_VAULT_KEYS = new Set(["locale", "currency", "region"]);
 const BILLING_CODE_RE = /^(?:\d{5}|[A-V]\d{4})$/i;
@@ -341,7 +341,7 @@ class ClearBillController {
     $("patientNameInput").value = sample.privatePatient.patient_name;
     $("memberIdInput").value = sample.privatePatient.member_id;
 
-    document.querySelectorAll("#sampleButtons .chip").forEach((b) => {
+    document.querySelectorAll("#sampleButtons .sample-btn").forEach((b) => {
       b.classList.toggle("active", b.dataset.sample === sampleId);
     });
 
@@ -376,7 +376,8 @@ class ClearBillController {
     container.innerHTML = "";
     Object.values(SAMPLE_BILLS).forEach((s) => {
       const btn = document.createElement("button");
-      btn.className = "btn chip";
+      btn.type = "button";
+      btn.className = "sample-btn";
       btn.dataset.sample = s.id;
       btn.textContent = s.label;
       btn.addEventListener("click", () => this.loadSample(s.id));
@@ -455,7 +456,7 @@ class ClearBillController {
       const tdCpt = document.createElement("td");
       const badge = document.createElement("span");
       const isHcpcs = /^[A-V]\d{4}$/i.test(String(item.cpt || ""));
-      badge.className = isHcpcs ? "cpt-badge hcpcs" : "cpt-badge";
+      badge.className = isHcpcs ? "cpt-code hcpcs" : "cpt-code";
       badge.title = isHcpcs ? "HCPCS Level II code" : "CPT 5-digit code";
       badge.textContent = item.cpt;
       tdCpt.appendChild(badge);
@@ -565,7 +566,7 @@ class ClearBillController {
       breakdownEl.innerHTML = "";
       pills.forEach((p) => {
         const span = document.createElement("span");
-        span.className = `breakdown-pill ${p.cls}`.trim();
+        span.className = `breakdown-item ${p.cls}`.trim();
         span.append(document.createTextNode(`${p.label}: `));
         const st = document.createElement("strong");
         st.textContent = p.val;
@@ -645,23 +646,38 @@ class ClearBillController {
     if (list.querySelector("p.muted")) list.innerHTML = "";
 
     const item = document.createElement("div");
-    item.className = `trace-item ${ev.kind || "agent"}`;
+    item.className = "trace-item";
 
     const top = document.createElement("div");
     top.className = "trace-top";
 
-    const left = document.createElement("strong");
-    left.className = "mono";
-    left.textContent = `${ev.agent} [${ev.status}]`;
+    const left = document.createElement("span");
+    left.className = "trace-head-left";
+
+    const agentName = document.createElement("span");
+    agentName.className = "trace-agent";
+    agentName.textContent = ev.agent;
+
+    const status = document.createElement("span");
+    const stText = String(ev.status || "").toLowerCase();
+    status.className =
+      stText === "succeeded" || stText === "done"
+        ? "trace-status ok"
+        : stText === "skipped" || stText === "denied"
+          ? "trace-status warn"
+          : "trace-status";
+    status.textContent = ev.status;
+
+    left.append(agentName, status);
 
     const right = document.createElement("span");
-    right.className = "status-tag neutral";
+    right.className = "trace-origin";
     right.textContent = ev.origin || this.runtime.origin;
 
     top.append(left, right);
 
     const detail = document.createElement("div");
-    detail.style.color = "#334155";
+    detail.className = "trace-detail";
     detail.textContent = ev.detail;
 
     item.append(top, detail);
@@ -988,7 +1004,7 @@ class ClearBillController {
       }
     });
 
-    document.querySelectorAll(".prompt-chip").forEach((chip) => {
+    document.querySelectorAll(".prompt-link[data-prompt]").forEach((chip) => {
       chip.addEventListener("click", () => {
         const prompt = chip.dataset.prompt || "";
         if (!prompt) return;
@@ -1119,22 +1135,22 @@ class ClearBillController {
     $("runConformanceBtn").addEventListener("click", async () => {
       const box = $("conformanceResults");
       const loadingMsg = document.createElement("p");
-      loadingMsg.className = "muted";
-      loadingMsg.textContent = "Running Section 6 positive and negative checks...";
+      loadingMsg.className = "muted padded-empty";
+      loadingMsg.textContent = "Running 7 runtime checks...";
       box.replaceChildren(loadingMsg);
       const report = await this.runtime.runSection6SelfTests();
       box.replaceChildren();
 
       const header = document.createElement("div");
-      header.className = "summary-box";
+      header.className = "check-summary";
       const strong = document.createElement("strong");
-      strong.textContent = `${report.passed} / ${report.total} MVP 0.3 checks passed.`;
-      header.append(strong, document.createTextNode(" Verified live in this browser runtime."));
+      strong.textContent = `${report.passed} / ${report.total} checks passed.`;
+      header.append(strong, document.createTextNode(" Verified live in this browser."));
       box.appendChild(header);
 
       report.checks.forEach((c) => {
         const row = document.createElement("div");
-        row.className = `check-row ${c.passed ? "pass" : "fail"}`;
+        row.className = "check-row";
 
         const info = document.createElement("div");
         const title = document.createElement("div");
@@ -1148,8 +1164,8 @@ class ClearBillController {
         info.append(title, ev);
 
         const badge = document.createElement("span");
-        badge.className = `status-tag ${c.passed ? "" : "danger"}`;
-        badge.textContent = c.passed ? "PASS" : "FAIL";
+        badge.className = `check-status ${c.passed ? "pass" : "fail"}`;
+        badge.textContent = c.passed ? "Pass" : "Fail";
 
         row.append(info, badge);
         box.appendChild(row);
@@ -1171,7 +1187,7 @@ class ClearBillController {
           (!report.networkValidation || report.networkValidation.valid);
 
         const pill = document.createElement("span");
-        pill.className = `status-tag ${allOk ? "" : "danger"}`;
+        pill.className = `meta-text ${allOk ? "ok" : "danger"}`;
         const mcpCount = report.mcpEndpoints.reduce(
           (sum, ep) => sum + (ep.discoveredTools?.length || 0),
           0
@@ -1204,7 +1220,7 @@ class ClearBillController {
         );
       } catch (err) {
         const pill = document.createElement("span");
-        pill.className = "status-tag danger";
+        pill.className = "meta-text danger";
         pill.textContent = "Fetch or CORS error";
         badge.appendChild(pill);
         out.textContent = `Error: ${err.message}`;
