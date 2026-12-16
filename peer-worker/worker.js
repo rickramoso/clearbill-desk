@@ -313,22 +313,29 @@ function handleMcpRpc(body) {
     const args = params.arguments && typeof params.arguments === "object" && !Array.isArray(params.arguments) ? params.arguments : {};
 
     if (toolName === "lookup_cpt_rate") {
-      if (Array.isArray(args.codes) && args.codes.length > MAX_CODES_PER_REQUEST) {
+      if (!Array.isArray(args.codes)) {
+        return jsonResponse(
+          { jsonrpc: "2.0", id, error: { code: -32602, message: "Invalid params: 'codes' must be an array of CPT strings." } },
+          400
+        );
+      }
+      if (args.codes.length > MAX_CODES_PER_REQUEST) {
         return jsonResponse(
           { jsonrpc: "2.0", id, error: { code: -32602, message: `Too many codes (max ${MAX_CODES_PER_REQUEST}).` } },
           400
         );
       }
-      const codes = Array.isArray(args.codes) ? args.codes.map((c) => String(c).trim().slice(0, 32)) : [];
+      const codes = args.codes.map((c) => String(c).trim().slice(0, 32));
       const benchmarks = Object.create(null);
-      const unknown = [];
+      const unknownSet = new Set();
       for (const code of codes) {
         if (/^\d{5}$/.test(code) && Object.prototype.hasOwnProperty.call(CPT_RATES, code)) {
           benchmarks[code] = CPT_RATES[code];
         } else {
-          unknown.push(code);
+          unknownSet.add(code);
         }
       }
+      const unknown = Array.from(unknownSet);
       return jsonResponse({
         jsonrpc: "2.0",
         id,
@@ -344,16 +351,20 @@ function handleMcpRpc(body) {
     }
 
     if (toolName === "check_bundling_rules") {
-      if (Array.isArray(args.codes) && args.codes.length > MAX_CODES_PER_REQUEST) {
+      if (!Array.isArray(args.codes)) {
+        return jsonResponse(
+          { jsonrpc: "2.0", id, error: { code: -32602, message: "Invalid params: 'codes' must be an array of CPT strings." } },
+          400
+        );
+      }
+      if (args.codes.length > MAX_CODES_PER_REQUEST) {
         return jsonResponse(
           { jsonrpc: "2.0", id, error: { code: -32602, message: `Too many codes (max ${MAX_CODES_PER_REQUEST}).` } },
           400
         );
       }
       const codes = new Set(
-        Array.isArray(args.codes)
-          ? args.codes.map((c) => String(c).trim()).filter((c) => /^\d{5}$/.test(c))
-          : []
+        args.codes.map((c) => String(c).trim()).filter((c) => /^\d{5}$/.test(c))
       );
       const conflicts = [];
       for (const rule of NCCI_BUNDLING_RULES) {
@@ -530,10 +541,19 @@ export default {
       return new Response(null, { status: 204, headers: CORS_HEADERS });
     }
 
-    if (path === "/mcp" && request.method === "POST") {
+    if (path === "/mcp") {
+      if (request.method !== "POST") {
+        return new Response(
+          JSON.stringify({ jsonrpc: "2.0", id: null, error: { code: -32600, message: "Use POST for JSON-RPC 2.0 MCP calls." } }),
+          {
+            status: 405,
+            headers: { ...CORS_HEADERS, Allow: "POST, OPTIONS", "Content-Type": "application/json; charset=utf-8" }
+          }
+        );
+      }
       try {
         const rawText = await request.text();
-        if (rawText.length > MAX_MCP_BODY_BYTES) {
+        if (new TextEncoder().encode(rawText).byteLength > MAX_MCP_BODY_BYTES) {
           return jsonResponse({ jsonrpc: "2.0", id: null, error: { code: -32600, message: "Request body too large." } }, 413);
         }
         const body = JSON.parse(rawText);

@@ -49,11 +49,17 @@ import { OpenAgenticRuntime, validateManifest, validateNetwork, SlyDataFirewall 
 - **`sly-firewall.js`.** Scrubs sensitive visitor fields into local `sly_data`, enforces deny-by-default allowlists across origins, and re-hydrates `[REDACTED_*]` tokens locally on export.
 - **`oaw-runtime.js`.** Runs any MVP 0.3 network with recursive subagents, multi-turn BYOK tool calling (Mozilla Otari, OpenAI, OpenRouter, Ollama), dynamic peer discovery and execution, CORS JSON-RPC 2.0 MCP discovery (`tools/list`) and invocation (`tools/call`), origin consent gates, confirmation modals for `irreversible` site actions, cycle detection, execution budgets, BYOK key isolation, and the 7-check section 6 self-test suite.
 
-### Run unit tests
+### Run unit, fuzz, and MCP peer tests
 
 ```bash
-node --test tests/oaw-core.test.mjs
+node --test tests/*.test.mjs
 ```
+
+Runs 23 automated tests across three suites (`tests/oaw-core.test.mjs`, `tests/massive-fuzz.test.mjs`, and `tests/faircare-peer.test.mjs`), including:
+- 500 randomized synthetic hospital bills (text & CSV) verifying zero PHI leaks across `SlyDataFirewall`, local parsing, and dispute drafts (including ALL CAPS, hyphenated, apostrophe, and repeated unlabelled names)
+- 50 uncompressed and `FlateDecode`-compressed PDF 1.4 round-trips plus zip-bomb rejection
+- 200 randomized Neuro SAN DAG graphs, cycle detection, execution budgets, and SSRF red-team checks
+- 200 randomized FairCare Peer MCP JSON-RPC 2.0 queries and end-to-end ClearBill Desk to FairCare Peer integration tests
 
 ### Run locally in a browser
 

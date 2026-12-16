@@ -315,15 +315,25 @@ export function parseBillText(rawText, firewall) {
       if (cptIdx !== -1) {
         const cpt = cols[cptIdx];
         const moneyCols = cols
-          .map((c, idx) => ({ idx, num: Number(c.replace(/[$,\s]/g, "")) }))
+          .map((c, idx) => ({ idx, raw: c, hasDollar: c.includes("$"), num: Number(c.replace(/[$,\s]/g, "")) }))
           .filter((x) => x.idx !== cptIdx && !Number.isNaN(x.num) && x.num > 0);
         if (moneyCols.length > 0) {
           const billed = moneyCols[moneyCols.length - 1].num;
           let qty = 1;
           let unitPrice = billed;
-          if (moneyCols.length >= 3 && Number.isInteger(moneyCols[0].num) && moneyCols[0].num <= 20) {
+          if (moneyCols.length >= 3 && !moneyCols[0].hasDollar && Number.isInteger(moneyCols[0].num) && moneyCols[0].num <= 20) {
             qty = moneyCols[0].num;
             unitPrice = moneyCols[1].num;
+          } else if (
+            moneyCols.length === 2 &&
+            !moneyCols[0].hasDollar &&
+            Number.isInteger(moneyCols[0].num) &&
+            moneyCols[0].num >= 1 &&
+            moneyCols[0].num <= 20 &&
+            billed >= moneyCols[0].num
+          ) {
+            qty = moneyCols[0].num;
+            unitPrice = Number((billed / qty).toFixed(2));
           }
           const desc =
             cols.find((c, idx) => idx !== cptIdx && !/^\$?[\d,.]+$/.test(c) && !/^\d{4}-\d{2}-\d{2}$/.test(c)) ||
@@ -335,13 +345,17 @@ export function parseBillText(rawText, firewall) {
     }
 
     // Free-form hospital statement line: CPT 5-digit code + description + optional Qty + amount(s)
-    const cptMatch = line.match(/\b(\d{5})\b/);
+    // Strip dollar amounts and decimal numbers before detecting a 5-digit CPT code so values like $12500.00 are never mistaken for CPT codes.
+    const lineForCpt = line
+      .replace(/\$\s*(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.\d{2})?/g, " ")
+      .replace(/\b\d{5}\.\d{2}\b/g, " ");
+    const cptMatch = lineForCpt.match(/\b(\d{5})\b/);
     if (!cptMatch) continue;
 
     // Ignore ZIP codes on address lines (e.g., "Boston, MA 02114")
     if (/\b[A-Z]{2}\s+\d{5}\b/.test(line) && !/\$/.test(line)) continue;
 
-    const moneyMatches = Array.from(line.matchAll(/\$\s*([0-9]{1,3}(?:,[0-9]{3})*(?:\.\d{2})?|[0-9]+(?:\.\d{2})?)/g));
+    const moneyMatches = Array.from(line.matchAll(/\$\s*((?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.\d{2})?)/g));
     let billed = 0;
     let unitPrice = 0;
     let qty = 1;

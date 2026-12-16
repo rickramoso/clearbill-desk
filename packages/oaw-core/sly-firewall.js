@@ -15,10 +15,14 @@ const PII_PATTERNS = [
   { key: "card_number", label: "[REDACTED_CARD]", regex: /\b(?:\d{4}[-\s]?){3}\d{4}\b/g },
   { key: "email", label: "[REDACTED_EMAIL]", regex: /\b([A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,})\b/gi },
   { key: "phone", label: "[REDACTED_PHONE]", regex: /((?:\+?1[-.\s]?)?\(?\d{3}\)?[-.\s]\d{3}[-.\s]\d{4})\b/g },
-  { key: "dob", label: "[REDACTED_DOB]", regex: /\b(?:DOB|Date of Birth|Birthdate)\s*[:#-]?\s*(\d{1,4}[/-]\d{1,2}[/-]\d{1,4})\b/gi },
+  { key: "dob", label: "[REDACTED_DOB]", regex: /\b(?:DOB|Date\s+of\s+Birth|Birth\s*Date)\s*[:#-]?\s*(\d{1,4}[/-]\d{1,2}[/-]\d{1,4})\b/gi },
   { key: "member_id", label: "[REDACTED_MEMBER_ID]", regex: /\b(?:Member\s*ID|Policy\s*#?|Insurance\s*ID|Subscriber\s*ID)\s*[:#-]?\s*([A-Z0-9-]{5,20})\b/gi },
   { key: "account_number", label: "[REDACTED_ACCOUNT_NUMBER]", regex: /\b(?:Account\s*#?|Acct\s*#?|MRN|Patient\s*ID)\s*[:#-]?\s*([A-Z0-9-]{4,20})\b/gi },
-  { key: "patient_name", label: "[REDACTED_PATIENT_NAME]", regex: /\b(?:Patient(?:\s+Name)?|Subscriber)\s*[:#-]\s*([A-Z][a-z]+(?:\s+[A-Z][a-z]+){1,3})/g }
+  {
+    key: "patient_name",
+    label: "[REDACTED_PATIENT_NAME]",
+    regex: /\b(?:Patient(?:\s+Name)?|Subscriber)\s*[:#-]\s*([A-Za-zÀ-ÖØ-öø-ÿ][A-Za-zÀ-ÖØ-öø-ÿ'.-]*(?:[ \t]+[A-Za-zÀ-ÖØ-öø-ÿ][A-Za-zÀ-ÖØ-öø-ÿ'.-]*){1,3})/gi
+  }
 ];
 
 export class SlyDataFirewall {
@@ -60,29 +64,52 @@ export class SlyDataFirewall {
     let sanitized = rawText;
     const redactedFields = [];
 
+    const NON_SECRET_KEYS = new Set(["locale", "currency", "state_code", "insurance_type"]);
+    const scrubPairs = (entries) => {
+      // Longest secrets first so full names/IDs are replaced before any shorter substring
+      const sorted = [...entries].sort((a, b) => b[1].length - a[1].length);
+      for (const [field, secretVal] of sorted) {
+        if (!secretVal || secretVal.length < 3) continue;
+        if (NON_SECRET_KEYS.has(field)) continue;
+        const escaped = secretVal.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const re = new RegExp(escaped, "gi");
+        if (re.test(sanitized)) {
+          sanitized = sanitized.replace(re, `[REDACTED_${field.toUpperCase()}]`);
+          if (!redactedFields.includes(field)) redactedFields.push(field);
+        }
+      }
+    };
+
     // 1. Redact explicit vault values first (patient name, member ID, account #, DOB, email, phone)
-    for (const [field, secretVal] of Object.entries(this._vault)) {
-      if (!secretVal || secretVal.length < 3) continue;
-      if (["locale", "currency", "state_code", "insurance_type"].includes(field)) continue;
-      const escaped = secretVal.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      const re = new RegExp(escaped, "gi");
-      if (re.test(sanitized)) {
-        sanitized = sanitized.replace(re, `[REDACTED_${field.toUpperCase()}]`);
-        redactedFields.push(field);
+    scrubPairs(Object.entries(this._vault));
+
+    // 2. Redact pattern-matched PHI/PII and capture all discovered values
+    const newlyDiscovered = [];
+    for (const rule of PII_PATTERNS) {
+      const scanRe = new RegExp(rule.regex.source, rule.regex.flags);
+      let m;
+      let matched = false;
+      while ((m = scanRe.exec(sanitized)) !== null) {
+        matched = true;
+        const captured = (m[1] || m[0]).trim();
+        if (captured.length >= 3) {
+          if (!this._vault[rule.key]) {
+            this._vault[rule.key] = captured;
+          }
+          newlyDiscovered.push([rule.key, captured]);
+        }
+        if (m.index === scanRe.lastIndex) scanRe.lastIndex++;
+      }
+      if (matched) {
+        sanitized = sanitized.replace(new RegExp(rule.regex.source, rule.regex.flags), rule.label);
+        if (!redactedFields.includes(rule.key)) redactedFields.push(rule.key);
       }
     }
 
-    // 2. Redact pattern-matched PHI/PII
-    for (const rule of PII_PATTERNS) {
-      const execRe = new RegExp(rule.regex.source, rule.regex.flags);
-      const firstMatch = execRe.exec(sanitized);
-      if (firstMatch) {
-        if (!this._vault[rule.key]) {
-          this._vault[rule.key] = (firstMatch[1] || firstMatch[0]).trim();
-        }
-        sanitized = sanitized.replace(rule.regex, rule.label);
-        if (!redactedFields.includes(rule.key)) redactedFields.push(rule.key);
-      }
+    // 3. Re-scrub the document with any newly discovered secrets so repeated unlabelled mentions
+    //    (e.g. a patient's name or account number appearing again later in notes) are also removed.
+    if (newlyDiscovered.length > 0) {
+      scrubPairs(newlyDiscovered);
     }
 
     return { sanitized, redactedFields };

@@ -1,12 +1,12 @@
-import { OpenAgenticRuntime } from "./packages/oaw-core/oaw-runtime.js";
-import { SlyDataFirewall } from "./packages/oaw-core/sly-firewall.js";
-import { registerActions } from "./site-actions.js";
-import { registerClearBillLocalExecutors } from "./clearbill-engine.js?v=3";
+import { OpenAgenticRuntime } from "./packages/oaw-core/oaw-runtime.js?v=4";
+import { SlyDataFirewall } from "./packages/oaw-core/sly-firewall.js?v=4";
+import { registerActions } from "./site-actions.js?v=4";
+import { registerClearBillLocalExecutors } from "./clearbill-engine.js?v=4";
 import {
   extractTextFromPdfBytes,
   parseBillText,
   generateSampleHospitalBillPdfBytes
-} from "./bill-parser.js";
+} from "./bill-parser.js?v=4";
 import { SAMPLE_BILLS } from "./sample-bills.js";
 
 const $ = (id) => document.getElementById(id);

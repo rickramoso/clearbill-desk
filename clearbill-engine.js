@@ -7,6 +7,16 @@
  * automatically switches to its genuine multi-turn LLM tool-calling loop instead.
  */
 
+function safeNonNeg(value, fallback = 0) {
+  const n = Number(value);
+  return Number.isFinite(n) && n >= 0 ? n : fallback;
+}
+
+function safeQty(value) {
+  const n = Number(value);
+  return Number.isFinite(n) && n >= 1 ? Math.floor(n) : 1;
+}
+
 export function analyzeBillLocally(items = []) {
   const seenKeys = new Map();
   const duplicates = [];
@@ -15,19 +25,20 @@ export function analyzeBillLocally(items = []) {
 
   items.forEach((item, idx) => {
     const code = String(item.cpt || "").trim();
-    if (/^\d{5}$/.test(code)) uniqueCpts.add(code);
+    const isValidCpt = /^\d{5}$/.test(code);
+    if (isValidCpt) uniqueCpts.add(code);
 
-    const qty = Number(item.qty || 1);
-    const unit = Number(item.unitPrice || item.billed || 0);
-    const billed = Number(item.billed || 0);
+    const qty = safeQty(item.qty);
+    const billed = safeNonNeg(item.billed, 0);
+    const unit = safeNonNeg(item.unitPrice, billed);
     if (qty > 1 && Math.abs(qty * unit - billed) > 0.5) {
       mathErrors.push({ index: idx, code, expected: qty * unit, billed });
     }
 
     const dupKey = `${code}|${item.serviceDate || ""}|${billed.toFixed(2)}`;
-    if (code && seenKeys.has(dupKey)) {
+    if (isValidCpt && billed > 0 && seenKeys.has(dupKey)) {
       duplicates.push({ index: idx, duplicateOf: seenKeys.get(dupKey), code, billed });
-    } else if (code) {
+    } else if (isValidCpt && billed > 0) {
       seenKeys.set(dupKey, idx);
     }
   });
@@ -67,8 +78,8 @@ export function mergeAuditFindings(items, localFindings, peerData) {
 
   const lineFindings = items.map((item, idx) => {
     const code = String(item.cpt || "").trim();
-    const billed = Number(item.billed || 0);
-    const qty = Number(item.qty || 1);
+    const billed = safeNonNeg(item.billed, 0);
+    const qty = safeQty(item.qty);
     totalBilled += billed;
 
     const flags = [];
@@ -76,8 +87,8 @@ export function mergeAuditFindings(items, localFindings, peerData) {
     let refRate = null;
     let markupRatio = null;
 
-    if (benchmarks[code]) {
-      refRate = benchmarks[code].fairRate * qty;
+    if (Object.prototype.hasOwnProperty.call(benchmarks, code) && benchmarks[code]) {
+      refRate = safeNonNeg(benchmarks[code].fairRate, 0) * qty;
       markupRatio = refRate > 0 ? Number((billed / refRate).toFixed(2)) : null;
       fairEstimate = refRate;
     }
