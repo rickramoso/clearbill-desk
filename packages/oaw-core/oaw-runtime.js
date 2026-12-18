@@ -23,6 +23,76 @@ import {
 import { SlyDataFirewall } from "./sly-firewall.js";
 
 const DEFAULT_BYOK_STORAGE_KEY = "oaw_runtime_byok_profile_v1";
+const DEFAULT_ROUTER_URL = "https://api.otari.ai/api/v1";
+const DEFAULT_ROUTER_MODEL = "alibaba/qwen3.8-flash";
+
+export const KNOWN_ROUTER_PROVIDERS = [
+  {
+    id: "otari_eu",
+    name: "Mozilla Otari EU",
+    baseUrl: "https://eu.api.otari.ai/api/v1",
+    model: "alibaba/qwen3.8-flash",
+    keyPrefixes: ["otk_v1_eu_"]
+  },
+  {
+    id: "otari",
+    name: "Mozilla Otari",
+    baseUrl: "https://api.otari.ai/api/v1",
+    model: "alibaba/qwen3.8-flash",
+    keyPrefixes: ["otk_"]
+  },
+  {
+    id: "openrouter",
+    name: "OpenRouter",
+    baseUrl: "https://openrouter.ai/api/v1",
+    model: "openai/gpt-4o-mini",
+    keyPrefixes: ["sk-or-"]
+  },
+  {
+    id: "gemini",
+    name: "Google Gemini",
+    baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
+    model: "gemini-2.5-flash",
+    keyPrefixes: ["AIza", "AQ."]
+  },
+  {
+    id: "groq",
+    name: "Groq",
+    baseUrl: "https://api.groq.com/openai/v1",
+    model: "openai/gpt-oss-120b",
+    keyPrefixes: ["gsk_"]
+  },
+  {
+    id: "huggingface",
+    name: "Hugging Face",
+    baseUrl: "https://router.huggingface.co/v1",
+    model: "Qwen/Qwen2.5-72B-Instruct",
+    keyPrefixes: ["hf_"]
+  },
+  {
+    id: "openai",
+    name: "OpenAI",
+    baseUrl: "https://api.openai.com/v1",
+    model: "gpt-4o-mini",
+    keyPrefixes: ["sk-proj-", "sk-svcacct-", "sk-"]
+  }
+];
+
+export function detectProviderForApiKey(apiKey) {
+  const key = String(apiKey || "").trim();
+  if (!key || key.startsWith("sk-ant-")) return null;
+  let best = null;
+  let bestLen = 0;
+  for (const provider of KNOWN_ROUTER_PROVIDERS) {
+    for (const prefix of provider.keyPrefixes) {
+      if (key.startsWith(prefix) && prefix.length > bestLen) {
+        best = provider;
+        bestLen = prefix.length;
+      }
+    }
+  }
+  return best;
+}
 
 function safeToolId(rawName) {
   return String(rawName || "tool").replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 64);
@@ -78,8 +148,8 @@ export class OpenAgenticRuntime {
     const defaults = {
       mode: "local", // "local" | "byok"
       providerName: "Zero-Key Local Engine",
-      baseUrl: "https://api.otari.ai/api/v1",
-      model: "alibaba/qwen3-235b-a22b-instruct-2507",
+      baseUrl: DEFAULT_ROUTER_URL,
+      model: DEFAULT_ROUTER_MODEL,
       apiKey: ""
     };
     if (typeof localStorage === "undefined") return defaults;
@@ -117,8 +187,8 @@ export class OpenAgenticRuntime {
     this.byok = {
       mode: "local",
       providerName: "Zero-Key Local Engine",
-      baseUrl: "https://api.otari.ai/api/v1",
-      model: "alibaba/qwen3-235b-a22b-instruct-2507",
+      baseUrl: DEFAULT_ROUTER_URL,
+      model: DEFAULT_ROUTER_MODEL,
       apiKey: ""
     };
     if (typeof localStorage !== "undefined") {
@@ -1021,7 +1091,7 @@ export class OpenAgenticRuntime {
             type: "function",
             function: {
               name: fnName,
-              description: `Cross-origin peer agent network '${label}'. Requires visitor consent; patient PII is stripped automatically.`,
+              description: `Hand off to the cross-origin peer agent network '${label}'. Requires visitor consent; personal context stays local unless explicitly allowlisted.`,
               parameters: {
                 type: "object",
                 properties: {

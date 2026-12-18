@@ -6,7 +6,7 @@
   <title>ClearBill Desk | Browser medical bill auditor</title>
   <meta name="description" content="Audit hospital bills for duplicate codes, unbundling, and high markups inside your browser without uploading personal records." />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Crect x='3' y='3' width='22' height='22' rx='4' fill='%23111827'/%3E%3Cpath d='M8.5 10h11M8.5 14h11M8.5 18h7' stroke='%23ffffff' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="./styles.css?v=8" />
+  <link rel="stylesheet" href="./styles.css?v=9" />
 </head>
 <body>
   <header class="topbar">
@@ -30,8 +30,8 @@
       </div>
 
       <div class="topbar-right">
-        <button id="openSettingsBtn" class="mode-btn" type="button" title="Configure optional model router (BYOK)">
-          <span id="runtimeModePill">Local engine</span>
+        <button id="openSettingsBtn" class="mode-btn" type="button" aria-controls="settingsModal" aria-label="AI model settings" title="Configure optional model router (BYOK)">
+          <span id="runtimeModePill">Model: Local</span>
         </button>
         <a class="peer-link" href="https://faircare-reference-peer.ricardoramos3110.workers.dev/" target="_blank" rel="noopener">
           FairCare Peer
@@ -171,13 +171,14 @@
               </div>
             </div>
 
-            <div id="agentSummaryBox" class="summary-text">
+            <div id="agentSummaryBox" class="summary-text" aria-live="polite">
               Select <strong>Run audit</strong> to check charges and draft a dispute letter.
             </div>
+            <div id="agentHistory" class="agent-history" hidden aria-label="Agent replies"></div>
 
             <div class="ask-row">
-              <input id="queryInput" class="input" placeholder="Ask about a code or rule..." aria-label="Follow-up audit question" />
-              <button id="askAgentBtn" class="btn">Ask</button>
+              <input id="queryInput" data-agent-check="input" class="input" placeholder="Ask about a code or rule..." aria-label="Follow-up audit question" />
+              <button id="askAgentBtn" data-agent-check="send" class="btn" type="button">Ask</button>
             </div>
             <div class="quick-prompts" aria-label="Quick prompts">
               <span class="quick-label">Try:</span>
@@ -323,29 +324,33 @@
   </footer>
 
   <!-- MODEL / BYOK SETTINGS MODAL -->
-  <div id="settingsModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+  <div id="settingsModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="settingsTitle" hidden>
     <div class="modal">
       <div class="modal-top">
-        <h3 id="settingsTitle">Model settings</h3>
+        <h3 id="settingsTitle">AI model settings</h3>
         <span class="meta-text" id="byokSummaryTag">Local active</span>
       </div>
       <p class="muted" style="margin: 0 0 14px;">
-        ClearBill runs locally with no API key. Add a router key to use an external model; keys stay in this browser.
+        ClearBill runs locally with no API key. Paste a router API key to run the agent network through your chosen model; keys stay in this browser.
       </p>
       <div class="settings-grid">
         <div class="field">
           <label for="byokModeSelect">Mode</label>
           <select id="byokModeSelect" class="select">
             <option value="local">Local browser engine (no key)</option>
-            <option value="byok">Bring your own key (OpenAI-compatible)</option>
+            <option value="byok">Bring your own key (external router)</option>
           </select>
         </div>
         <div class="field">
-          <label for="byokPresetSelect">Preset</label>
+          <label for="byokPresetSelect">Provider preset</label>
           <select id="byokPresetSelect" class="select">
-            <option value="https://api.otari.ai/api/v1|alibaba/qwen3-235b-a22b-instruct-2507">Mozilla Otari (api.otari.ai)</option>
+            <option value="https://api.otari.ai/api/v1|alibaba/qwen3.8-flash">Mozilla Otari (api.otari.ai)</option>
+            <option value="https://eu.api.otari.ai/api/v1|alibaba/qwen3.8-flash">Mozilla Otari EU (eu.api.otari.ai)</option>
             <option value="https://api.openai.com/v1|gpt-4o-mini">OpenAI (api.openai.com)</option>
             <option value="https://openrouter.ai/api/v1|openai/gpt-4o-mini">OpenRouter (openrouter.ai)</option>
+            <option value="https://generativelanguage.googleapis.com/v1beta/openai|gemini-2.5-flash">Google Gemini (generativelanguage.googleapis.com)</option>
+            <option value="https://api.groq.com/openai/v1|openai/gpt-oss-120b">Groq (api.groq.com)</option>
+            <option value="https://router.huggingface.co/v1|Qwen/Qwen2.5-72B-Instruct">Hugging Face (router.huggingface.co)</option>
             <option value="http://localhost:11434/v1|llama3.2">Ollama local (localhost:11434)</option>
           </select>
         </div>
@@ -355,25 +360,25 @@
         </div>
         <div class="field">
           <label for="byokModel">Model</label>
-          <input id="byokModel" class="input mono" type="text" value="alibaba/qwen3-235b-a22b-instruct-2507" />
+          <input id="byokModel" class="input mono" type="text" value="alibaba/qwen3.8-flash" />
         </div>
         <div class="field">
           <label for="byokApiKey">API key (browser only)</label>
-          <input id="byokApiKey" class="input mono" type="password" placeholder="sk-..." />
+          <input id="byokApiKey" data-agent-check="key" class="input mono" type="password" placeholder="otk_... or sk-..." autocomplete="off" />
         </div>
       </div>
       <div class="modal-actions spread">
         <button id="deleteByokBtn" class="btn danger-ghost sm" type="button">Delete key</button>
         <div class="btn-row">
           <button id="settingsCloseBtn" class="btn sm" type="button">Close</button>
-          <button id="saveByokBtn" class="btn primary sm" type="button">Save settings</button>
+          <button id="saveByokBtn" data-agent-check="key-save" class="btn primary sm" type="button">Save settings</button>
         </div>
       </div>
     </div>
   </div>
 
   <!-- IMPORT PDF OR RAW BILL MODAL -->
-  <div id="pasteModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="pasteTitle">
+  <div id="pasteModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="pasteTitle" hidden>
     <div class="modal">
       <h3 id="pasteTitle">Import a PDF, CSV, or bill text</h3>
       <p class="muted">Files stay in browser memory with zero uploads. Personal details are scrubbed locally before parsing.</p>
@@ -397,46 +402,10 @@
     </div>
   </div>
 
-  <!-- ORIGIN CONSENT MODAL -->
-  <div id="consentModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="consentTitle">
-    <div class="modal">
-      <h3 id="consentTitle">Check rates on FairCare Peer?</h3>
-      <p class="muted">Personal details and API keys never leave this browser.</p>
-      <div class="modal-meta">
-        <div><strong>Site</strong> <code id="consentOrigin"></code></div>
-        <div><strong>Network</strong> <code id="consentTarget"></code></div>
-        <div><strong>Purpose</strong> <span id="consentPurpose"></span></div>
-        <div><strong>Sending</strong> <code id="consentPreview"></code></div>
-        <div><strong>Kept local</strong> <span id="consentStripped" class="meta-text ok"></span></div>
-      </div>
-      <div class="modal-actions">
-        <button id="consentDenyBtn" class="btn danger-ghost">Decline</button>
-        <button id="consentOnceBtn" class="btn">Allow once</button>
-        <button id="consentSessionBtn" class="btn primary">Allow this session</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- HITL IRREVERSIBLE ACTION MODAL -->
-  <div id="confirmModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
-    <div class="modal">
-      <h3 id="confirmTitle">Confirm action</h3>
-      <p class="muted" id="confirmDesc"></p>
-      <div class="modal-meta">
-        <div><strong>Action</strong> <code id="confirmActionName"></code></div>
-        <div><strong>Origin</strong> <code id="confirmOrigin"></code></div>
-        <div><strong>Request ID</strong> <code id="confirmReqId"></code></div>
-        <div><strong>Arguments</strong> <code id="confirmArgs"></code></div>
-      </div>
-      <div class="modal-actions">
-        <button id="confirmCancelBtn" class="btn">Cancel</button>
-        <button id="confirmApproveBtn" class="btn primary">Confirm</button>
-      </div>
-    </div>
-  </div>
+  <!-- Dynamic Origin Consent & HITL Confirm dialogs are mounted per request in app.js -->
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script type="module" src="./app.js?v=8"></script>
+  <script type="module" src="./app.js?v=10"></script>
 </body>
 </html>

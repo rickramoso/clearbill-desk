@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 
 import {
   OpenAgenticRuntime,
+  detectProviderForApiKey,
   validateManifest,
   validateNetwork,
   validateActionArgs,
@@ -537,4 +538,23 @@ test("BYOK loop strips provider reasoning blobs and scrubs sly_data from tool re
   assert.equal(allSerialized.includes("Elena Vance"), false);
   assert.equal(allSerialized.includes("123-45-6789"), false);
   assert.equal(allSerialized.includes("HUGE_INTERNAL_CHAIN_OF_THOUGHT"), false);
+});
+
+test("detectProviderForApiKey routes Otari, Otari EU, OpenAI, OpenRouter, Gemini, Groq, and HF prefixes accurately", () => {
+  assert.equal(detectProviderForApiKey("otk_test_123")?.baseUrl, "https://api.otari.ai/api/v1");
+  assert.equal(detectProviderForApiKey("otk_v1_eu_test_123")?.baseUrl, "https://eu.api.otari.ai/api/v1");
+  assert.equal(detectProviderForApiKey("sk-proj-abc123")?.baseUrl, "https://api.openai.com/v1");
+  assert.equal(detectProviderForApiKey("sk-or-v1-abc123")?.baseUrl, "https://openrouter.ai/api/v1");
+  assert.equal(detectProviderForApiKey("AIzaSyFakeKey")?.baseUrl, "https://generativelanguage.googleapis.com/v1beta/openai");
+  assert.equal(detectProviderForApiKey("AQ.FakeKey")?.baseUrl, "https://generativelanguage.googleapis.com/v1beta/openai");
+  assert.equal(detectProviderForApiKey("gsk_FakeKey")?.baseUrl, "https://api.groq.com/openai/v1");
+  assert.equal(detectProviderForApiKey("hf_FakeKey")?.baseUrl, "https://router.huggingface.co/v1");
+  assert.equal(detectProviderForApiKey("sk-ant-api03-test"), null);
+  assert.equal(detectProviderForApiKey("custom-token"), null);
+
+  const manifest = JSON.parse(fs.readFileSync(path.join(rootDir, "agent-manifest.json"), "utf8"));
+  assert.deepEqual(manifest.actions.effects.irreversible, ["export_dispute_packet", "clear_case_workspace"]);
+  const bridgeManifest = JSON.parse(fs.readFileSync(path.join(rootDir, "bridge/agent-manifest.json"), "utf8"));
+  assert.equal(bridgeManifest.networks[0].name, "clearbill_desk");
+  assert.equal(bridgeManifest.actions.version, 1);
 });

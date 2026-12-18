@@ -87,6 +87,19 @@
       "update_dispute_draft",
       "export_dispute_packet",
       "clear_case_workspace"
-    ]
+    ],
+    "effects": {
+      "read": [
+        "get_bill_workspace"
+      ],
+      "write": [
+        "flag_billing_issues",
+        "update_dispute_draft"
+      ],
+      "irreversible": [
+        "export_dispute_packet",
+        "clear_case_workspace"
+      ]
+    }
   }
 }

@@ -1,4 +1,8 @@
-export { OpenAgenticRuntime } from "./oaw-runtime.js";
+export {
+  OpenAgenticRuntime,
+  KNOWN_ROUTER_PROVIDERS,
+  detectProviderForApiKey
+} from "./oaw-runtime.js";
 export {
   validateManifest,
   validateNetwork,

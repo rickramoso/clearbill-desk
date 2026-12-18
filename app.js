@@ -1,13 +1,13 @@
-import { OpenAgenticRuntime } from "./packages/oaw-core/oaw-runtime.js?v=7";
-import { SlyDataFirewall } from "./packages/oaw-core/sly-firewall.js?v=7";
-import { registerActions } from "./site-actions.js?v=7";
-import { registerClearBillLocalExecutors } from "./clearbill-engine.js?v=7";
+import { OpenAgenticRuntime, detectProviderForApiKey } from "./packages/oaw-core/oaw-runtime.js?v=9";
+import { SlyDataFirewall } from "./packages/oaw-core/sly-firewall.js?v=9";
+import { registerActions } from "./site-actions.js?v=9";
+import { registerClearBillLocalExecutors } from "./clearbill-engine.js?v=9";
 import {
   inspectPdfBytes,
   parseBillText,
   generateSampleHospitalBillPdfBytes
-} from "./bill-parser.js?v=7";
-import { SAMPLE_BILLS } from "./sample-bills.js?v=7";
+} from "./bill-parser.js?v=9";
+import { SAMPLE_BILLS } from "./sample-bills.js?v=9";
 
 const NON_PHI_VAULT_KEYS = new Set(["locale", "currency", "region"]);
 const BILLING_CODE_RE = /^(?:\d{5}|[A-V]\d{4})$/i;
@@ -614,6 +614,18 @@ class ClearBillController {
     });
   }
 
+  openModal(el) {
+    if (!el) return;
+    el.hidden = false;
+    el.classList.add("open");
+  }
+
+  closeModal(el) {
+    if (!el) return;
+    el.classList.remove("open");
+    el.hidden = true;
+  }
+
   renderSummary(text) {
     const box = $("agentSummaryBox");
     box.innerHTML = "";
@@ -627,6 +639,25 @@ class ClearBillController {
         box.appendChild(document.createTextNode(p.replace(/<\/?strong>/g, "")));
       }
     });
+  }
+
+  appendAgentTurn(queryText, replyText) {
+    const history = $("agentHistory");
+    if (!history || !replyText) return;
+    history.hidden = false;
+    const entry = document.createElement("div");
+    entry.className = "agent-history-entry";
+    if (queryText) {
+      const qEl = document.createElement("div");
+      qEl.className = "agent-history-q";
+      qEl.textContent = `> ${String(queryText).slice(0, 140)}`;
+      entry.appendChild(qEl);
+    }
+    const aEl = document.createElement("div");
+    aEl.textContent = String(replyText);
+    entry.appendChild(aEl);
+    history.appendChild(entry);
+    history.scrollTop = history.scrollHeight;
   }
 
   renderLetterBox() {
@@ -721,7 +752,7 @@ class ClearBillController {
       this.renderCRUSEChart();
       this.renderPrivacyDiff();
       this.renderLetterBox();
-      modal.classList.remove("open");
+      this.closeModal(modal);
       this.showToast(
         `Loaded ${parsed.items.length} CPT line(s) from ${sourceLabel} and scrubbed ${parsed.redactedFields.length} PII field(s) into local sly_data.`
       );
@@ -784,7 +815,7 @@ class ClearBillController {
         scannedNotice.style.display = "none";
         scannedNotice.textContent = "";
       }
-      modal.classList.add("open");
+      this.openModal(modal);
       $("rawBillTextarea").focus();
     });
 
@@ -824,9 +855,9 @@ class ClearBillController {
       this.showToast("Generated sample-hospital-bill.pdf locally.");
     });
 
-    $("pasteCancelBtn").addEventListener("click", () => modal.classList.remove("open"));
+    $("pasteCancelBtn").addEventListener("click", () => this.closeModal(modal));
     modal.addEventListener("click", (e) => {
-      if (e.target === modal) modal.classList.remove("open");
+      if (e.target === modal) this.closeModal(modal);
     });
     $("pasteImportBtn").addEventListener("click", () => {
       const raw = $("rawBillTextarea").value.trim();
@@ -841,56 +872,152 @@ class ClearBillController {
   }
 
   // ---------- Modals (Origin Consent + HITL Irreversible Confirm) ----------
+  _buildMetaRow(label, value, isCode = true, extraClass = "") {
+    const row = document.createElement("div");
+    const strong = document.createElement("strong");
+    strong.textContent = label;
+    const valEl = document.createElement(isCode ? "code" : "span");
+    if (extraClass) valEl.className = extraClass;
+    valEl.textContent = String(value ?? "");
+    row.append(strong, document.createTextNode(" "), valEl);
+    return row;
+  }
+
   promptOriginConsent({ origin, purpose, preview, destinationNetwork }) {
     return new Promise((resolve) => {
-      const modal = $("consentModal");
-      $("consentOrigin").textContent = origin;
-      $("consentTarget").textContent = destinationNetwork;
-      $("consentPurpose").textContent = purpose;
-      $("consentPreview").textContent = preview || "(no text payload)";
-
       const blocked = Object.keys(this.firewall.getPrivateSnapshot()).filter(
         (k) => !NON_PHI_VAULT_KEYS.has(k)
       );
-      $("consentStripped").textContent = blocked.length
-        ? `Blocked: ${blocked.join(", ")}`
-        : "Zero PII fields";
+      const backdrop = document.createElement("div");
+      backdrop.className = "modal-backdrop open";
+      backdrop.setAttribute("role", "dialog");
+      backdrop.setAttribute("aria-modal", "true");
+      backdrop.setAttribute("aria-label", "Cross-origin consent");
 
-      modal.classList.add("open");
+      const card = document.createElement("div");
+      card.className = "modal";
+      const h3 = document.createElement("h3");
+      h3.textContent = "Check rates on FairCare Peer?";
+      const p = document.createElement("p");
+      p.className = "muted";
+      p.textContent = "Personal details and API keys never leave this browser.";
 
+      const meta = document.createElement("div");
+      meta.className = "modal-meta";
+      meta.append(
+        this._buildMetaRow("Site", origin, true),
+        this._buildMetaRow("Network", destinationNetwork, true),
+        this._buildMetaRow("Purpose", purpose, false),
+        this._buildMetaRow("Sending", preview || "(no text payload)", true),
+        this._buildMetaRow(
+          "Kept local",
+          blocked.length ? `Blocked: ${blocked.join(", ")}` : "Zero PII fields",
+          false,
+          "meta-text ok"
+        )
+      );
+
+      const actions = document.createElement("div");
+      actions.className = "modal-actions";
+      const denyBtn = document.createElement("button");
+      denyBtn.type = "button";
+      denyBtn.className = "btn danger-ghost";
+      denyBtn.textContent = "Decline";
+      const onceBtn = document.createElement("button");
+      onceBtn.type = "button";
+      onceBtn.className = "btn";
+      onceBtn.textContent = "Allow once";
+      const sessionBtn = document.createElement("button");
+      sessionBtn.type = "button";
+      sessionBtn.className = "btn primary";
+      sessionBtn.textContent = "Allow this session";
+      actions.append(denyBtn, onceBtn, sessionBtn);
+
+      card.append(h3, p, meta, actions);
+      backdrop.appendChild(card);
+      document.body.appendChild(backdrop);
+
+      let settled = false;
       const cleanup = (result) => {
-        modal.classList.remove("open");
-        $("consentDenyBtn").onclick = null;
-        $("consentOnceBtn").onclick = null;
-        $("consentSessionBtn").onclick = null;
+        if (settled) return;
+        settled = true;
+        document.removeEventListener("keydown", onKey);
+        backdrop.remove();
         resolve(result);
       };
+      const onKey = (e) => {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          cleanup({ approved: false, remember: false });
+        }
+      };
 
-      $("consentDenyBtn").onclick = () => cleanup({ approved: false, remember: false });
-      $("consentOnceBtn").onclick = () => cleanup({ approved: true, remember: false });
-      $("consentSessionBtn").onclick = () => cleanup({ approved: true, remember: true });
+      document.addEventListener("keydown", onKey);
+      denyBtn.addEventListener("click", () => cleanup({ approved: false, remember: false }));
+      onceBtn.addEventListener("click", () => cleanup({ approved: true, remember: false }));
+      sessionBtn.addEventListener("click", () => cleanup({ approved: true, remember: true }));
     });
   }
 
   promptActionConfirm({ action, description, origin, args, requestId }) {
     return new Promise((resolve) => {
-      const modal = $("confirmModal");
-      $("confirmActionName").textContent = action;
-      $("confirmDesc").textContent = description;
-      $("confirmOrigin").textContent = origin;
-      $("confirmReqId").textContent = requestId;
-      $("confirmArgs").textContent = JSON.stringify(args);
-      modal.classList.add("open");
+      const backdrop = document.createElement("div");
+      backdrop.className = "modal-backdrop open";
+      backdrop.setAttribute("role", "dialog");
+      backdrop.setAttribute("aria-modal", "true");
+      backdrop.setAttribute("aria-label", `Confirm action ${action}`);
 
+      const card = document.createElement("div");
+      card.className = "modal";
+      const h3 = document.createElement("h3");
+      h3.textContent = `Confirm action: ${action}`;
+      const p = document.createElement("p");
+      p.className = "muted";
+      p.textContent = description;
+
+      const meta = document.createElement("div");
+      meta.className = "modal-meta";
+      meta.append(
+        this._buildMetaRow("Action", action, true),
+        this._buildMetaRow("Origin", origin, true),
+        this._buildMetaRow("Request ID", requestId, true),
+        this._buildMetaRow("Arguments", JSON.stringify(args), true)
+      );
+
+      const actions = document.createElement("div");
+      actions.className = "modal-actions";
+      const cancelBtn = document.createElement("button");
+      cancelBtn.type = "button";
+      cancelBtn.className = "btn";
+      cancelBtn.textContent = "Cancel";
+      const approveBtn = document.createElement("button");
+      approveBtn.type = "button";
+      approveBtn.className = "btn primary";
+      approveBtn.textContent = "Confirm";
+      actions.append(cancelBtn, approveBtn);
+
+      card.append(h3, p, meta, actions);
+      backdrop.appendChild(card);
+      document.body.appendChild(backdrop);
+
+      let settled = false;
       const cleanup = (approved) => {
-        modal.classList.remove("open");
-        $("confirmCancelBtn").onclick = null;
-        $("confirmApproveBtn").onclick = null;
+        if (settled) return;
+        settled = true;
+        document.removeEventListener("keydown", onKey);
+        backdrop.remove();
         resolve(approved);
       };
+      const onKey = (e) => {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          cleanup(false);
+        }
+      };
 
-      $("confirmCancelBtn").onclick = () => cleanup(false);
-      $("confirmApproveBtn").onclick = () => cleanup(true);
+      document.addEventListener("keydown", onKey);
+      cancelBtn.addEventListener("click", () => cleanup(false));
+      approveBtn.addEventListener("click", () => cleanup(true));
     });
   }
 
@@ -971,7 +1098,8 @@ class ClearBillController {
       try {
         const outcome = await this.runtime.run(queryText);
         if (outcome?.text && this.runtime.isBYOKEnabled()) {
-          this.renderSummary(outcome.text);
+          this.renderSummary(`Model router (${this.runtime.byok.model}) replied. See conversation log below.`);
+          this.appendAgentTurn(queryText, outcome.text);
         }
         this.renderPrivacyDiff();
         this.showToast("Audit complete.");
@@ -995,6 +1123,7 @@ class ClearBillController {
     $("askAgentBtn").addEventListener("click", () => {
       const q = $("queryInput").value.trim();
       if (!q) return;
+      $("queryInput").value = "";
       executeAudit(q);
     });
 
@@ -1002,7 +1131,10 @@ class ClearBillController {
       if (e.key === "Enter") {
         e.preventDefault();
         const q = $("queryInput").value.trim();
-        if (q) executeAudit(q);
+        if (q) {
+          $("queryInput").value = "";
+          executeAudit(q);
+        }
       }
     });
 
@@ -1081,15 +1213,47 @@ class ClearBillController {
 
   bindBYOKControls() {
     const settingsModal = $("settingsModal");
-    $("openSettingsBtn")?.addEventListener("click", () => settingsModal?.classList.add("open"));
-    $("settingsCloseBtn")?.addEventListener("click", () => settingsModal?.classList.remove("open"));
+    let manualRouterEdit = false;
+
+    const selectPresetFor = (baseUrl, model) => {
+      const sel = $("byokPresetSelect");
+      const exact = `${baseUrl}|${model}`;
+      for (const opt of sel.options) {
+        if (opt.value === exact || opt.value.startsWith(`${baseUrl}|`)) {
+          sel.value = opt.value;
+          return;
+        }
+      }
+    };
+
+    const applyDetectedProvider = (rawKey) => {
+      const key = String(rawKey || "").trim();
+      if (!key) return;
+      $("byokModeSelect").value = "byok";
+      const detected = detectProviderForApiKey(key);
+      if (!detected) return;
+      const curBase = $("byokBaseUrl").value.trim().replace(/\/+$/, "");
+      if (!manualRouterEdit || curBase !== detected.baseUrl) {
+        $("byokBaseUrl").value = detected.baseUrl;
+        $("byokModel").value = detected.model;
+        selectPresetFor(detected.baseUrl, detected.model);
+        manualRouterEdit = false;
+      }
+    };
+
+    $("openSettingsBtn")?.addEventListener("click", () => {
+      manualRouterEdit = false;
+      this.openModal(settingsModal);
+    });
+    $("settingsCloseBtn")?.addEventListener("click", () => this.closeModal(settingsModal));
     settingsModal?.addEventListener("click", (e) => {
-      if (e.target === settingsModal) settingsModal.classList.remove("open");
+      if (e.target === settingsModal) this.closeModal(settingsModal);
     });
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
-        settingsModal?.classList.remove("open");
-        $("pasteModal")?.classList.remove("open");
+        if (settingsModal && !settingsModal.hidden) this.closeModal(settingsModal);
+        const pasteModal = $("pasteModal");
+        if (pasteModal && !pasteModal.hidden) this.closeModal(pasteModal);
       }
     });
 
@@ -1097,26 +1261,49 @@ class ClearBillController {
       const [url, model] = e.target.value.split("|");
       $("byokBaseUrl").value = url;
       $("byokModel").value = model;
+      manualRouterEdit = true;
     });
 
-    $("saveByokBtn").addEventListener("click", () => {
-      const mode = $("byokModeSelect").value;
+    $("byokBaseUrl").addEventListener("input", () => {
+      manualRouterEdit = true;
+    });
+    $("byokModel").addEventListener("input", () => {
+      manualRouterEdit = true;
+    });
+    $("byokApiKey").addEventListener("input", (e) => {
+      applyDetectedProvider(e.target.value);
+    });
+
+    const saveSettings = () => {
+      const apiKey = $("byokApiKey").value.trim();
+      if (apiKey) {
+        applyDetectedProvider(apiKey);
+      }
+      const mode = apiKey ? "byok" : $("byokModeSelect").value;
       const baseUrl = $("byokBaseUrl").value.trim();
       const model = $("byokModel").value.trim();
-      const apiKey = $("byokApiKey").value.trim();
       if (mode === "byok" && !apiKey && !baseUrl.includes("localhost")) {
         this.showToast("Add an API key for router mode, or switch back to local engine.");
         return;
       }
       this.runtime.setBYOKProfile({ mode, baseUrl, model, apiKey }, true);
       this.syncBYOKUI();
-      settingsModal?.classList.remove("open");
+      this.closeModal(settingsModal);
       this.showToast(mode === "byok" ? `Model router saved (${model}).` : "Using local browser engine.");
+    };
+
+    $("saveByokBtn").addEventListener("click", saveSettings);
+    $("byokApiKey").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        saveSettings();
+      }
     });
 
     $("deleteByokBtn").addEventListener("click", () => {
       this.runtime.clearBYOKProfile();
       $("byokApiKey").value = "";
+      manualRouterEdit = false;
       this.syncBYOKUI();
       this.showToast("Stored API key deleted.");
     });
@@ -1128,8 +1315,17 @@ class ClearBillController {
     $("byokBaseUrl").value = p.baseUrl;
     $("byokModel").value = p.model;
     $("byokApiKey").value = p.apiKey;
-    const isByok = p.mode === "byok" && Boolean(p.apiKey);
-    $("runtimeModePill").textContent = isByok ? p.model.split("/").pop() : "Local engine";
+    const sel = $("byokPresetSelect");
+    if (sel) {
+      for (const opt of sel.options) {
+        if (opt.value.startsWith(`${p.baseUrl}|`)) {
+          sel.value = opt.value;
+          break;
+        }
+      }
+    }
+    const isByok = this.runtime.isBYOKEnabled();
+    $("runtimeModePill").textContent = isByok ? `Model: ${p.model.split("/").pop()}` : "Model: Local";
     $("byokSummaryTag").textContent = isByok ? "BYOK active" : "Local active";
   }
 

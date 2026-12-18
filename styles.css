@@ -113,9 +113,9 @@ input[type="checkbox"] {
 
 .brand-title {
   margin: 0;
-  font-size: 14px;
+  font-size: 17px;
   font-weight: 600;
-  letter-spacing: -0.015em;
+  letter-spacing: -0.02em;
   color: var(--ink);
 }
 
@@ -368,7 +368,7 @@ input[type="checkbox"] {
 
 .local-note {
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--ink-muted);
 }
 
@@ -391,6 +391,12 @@ input[type="checkbox"] {
 
 .input:focus, .select:focus, .textarea:focus {
   border-color: var(--ink);
+  box-shadow: 0 0 0 2px rgba(17, 24, 39, 0.14);
+}
+
+button:focus-visible, a:focus-visible, input[type="checkbox"]:focus-visible, .dropzone:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
 }
 
 .textarea {
@@ -763,6 +769,34 @@ input[type="checkbox"] {
   font-weight: 600;
 }
 
+.agent-history {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 150px;
+  overflow-y: auto;
+  margin-bottom: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.agent-history[hidden] {
+  display: none;
+}
+
+.agent-history-entry {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ink-secondary);
+}
+
+.agent-history-q {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--ink-muted);
+  margin-bottom: 2px;
+}
+
 .ask-row {
   display: flex;
   gap: 6px;
@@ -1117,6 +1151,10 @@ input[type="checkbox"] {
   justify-content: center;
   padding: 18px;
   z-index: 100;
+}
+
+.modal-backdrop[hidden] {
+  display: none !important;
 }
 
 .modal-backdrop.open {

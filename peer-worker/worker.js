@@ -368,7 +368,10 @@ const MANIFEST = {
   actions: {
     version: 1,
     bridge: "./bridge/action-bridge.html",
-    agentTools: ["lookup_cpt_rate", "check_bundling_rules", "get_patient_rights"]
+    agentTools: ["lookup_cpt_rate", "check_bundling_rules", "get_patient_rights"],
+    effects: {
+      read: ["lookup_cpt_rate", "check_bundling_rules", "get_patient_rights"]
+    }
   }
 };
 
@@ -684,9 +687,9 @@ function renderHomePage() {
     .stat { padding: 10px 14px; border-right: 1px solid #e4e4e7; display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
     .stat:last-child { border-right: none; }
     @media (max-width: 720px) { .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .stat { border-bottom: 1px solid #e4e4e7; } }
-    .stat-k { font-size: 11.5px; color: #71717a; font-weight: 500; }
+    .stat-k { font-size: 12px; color: #71717a; font-weight: 500; }
     .stat-v { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 16px; font-weight: 600; color: #09090b; }
-    .links { display: flex; gap: 14px; flex-wrap: wrap; margin-bottom: 18px; font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 11.5px; }
+    .links { display: flex; gap: 14px; flex-wrap: wrap; margin-bottom: 18px; font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 12px; }
     .links a { color: #52525b; text-decoration: none; }
     .links a:hover { color: #09090b; text-decoration: underline; }
     .card { border-top: 1px solid #e4e4e7; padding: 16px 0 20px; }
@@ -695,21 +698,37 @@ function renderHomePage() {
     input, select { font-family: inherit; font-size: 12.5px; padding: 6px 9px; border: 1px solid #d4d4d8; border-radius: 4px; background: #ffffff; color: #09090b; outline: none; }
     input:focus, select:focus { border-color: #09090b; }
     input { flex: 1 1 220px; }
-    .table-scroll { max-height: 480px; overflow-y: auto; border: 1px solid #e4e4e7; border-radius: 4px; }
+    .table-scroll { max-height: 480px; overflow-y: auto; border: 1px solid #e4e4e7; border-radius: 4px; padding: 6px; }
     table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
-    th, td { padding: 7px 10px; border-bottom: 1px solid #e4e4e7; text-align: left; }
+    th, td { padding: 8px 10px; border-bottom: 1px solid #e4e4e7; text-align: left; }
     th { position: sticky; top: 0; background: #fafafa; font-size: 11px; font-weight: 600; color: #71717a; z-index: 1; }
     tbody tr:hover { background: #fafafa; }
     .cat-text { font-size: 12px; color: #71717a; }
     .mono { font-family: "JetBrains Mono", ui-monospace, monospace; font-weight: 600; }
     .num { text-align: right; font-family: "JetBrains Mono", ui-monospace, monospace; font-variant-numeric: tabular-nums; }
     button { background: #111827; color: #ffffff; border: 1px solid #111827; padding: 6px 12px; border-radius: 4px; font-family: inherit; font-size: 12.5px; font-weight: 500; cursor: pointer; }
-    button:hover { background: #27272a; }
+    button:hover:not(:disabled) { background: #27272a; }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-secondary { background: #ffffff; color: #09090b; border: 1px solid #d4d4d8; }
+    .btn-secondary:hover:not(:disabled) { background: #f4f4f5; }
+    button:focus-visible, a:focus-visible, summary:focus-visible { outline: 2px solid #09090b; outline-offset: 2px; }
     pre { background: #fafafa; color: #09090b; border: 1px solid #e4e4e7; padding: 12px; border-radius: 4px; overflow-x: auto; font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 11.5px; margin-bottom: 0; max-height: 280px; }
+    .agent-settings { margin: 8px 0 12px; border: 1px solid #e4e4e7; border-radius: 4px; background: #fafafa; }
+    .agent-settings summary { padding: 8px 12px; cursor: pointer; font-size: 12.5px; font-weight: 500; color: #09090b; display: flex; justify-content: space-between; align-items: center; }
+    .agent-settings-body { padding: 10px 12px 12px; border-top: 1px solid #e4e4e7; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; }
+    @media (max-width: 720px) { .agent-settings-body { grid-template-columns: 1fr; } }
+    .field { display: flex; flex-direction: column; gap: 3px; }
+    .field label { font-size: 11px; font-weight: 500; color: #52525b; }
+    .field input, .field select { flex: none; width: 100%; }
+    .settings-actions { grid-column: 1 / -1; display: flex; gap: 8px; align-items: center; justify-content: flex-end; margin-top: 4px; }
+    .agent-thread { border: 1px solid #e4e4e7; border-radius: 4px; background: #fafafa; padding: 10px 12px; min-height: 54px; max-height: 260px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; font-size: 12.5px; }
+    .turn-q { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 11px; color: #52525b; }
+    .turn-a { color: #09090b; white-space: pre-wrap; }
+    .status-tag { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 11px; color: #52525b; }
   </style>
 </head>
 <body>
-  <div class="wrap">
+  <main class="wrap">
     <h1>FairCare Reference Peer</h1>
     <p class="muted">Public CPT and HCPCS reference rates, NCCI bundling rules, and patient billing rights. Used by <a href="https://clearbill-desk.ricardoramos3110.workers.dev/">ClearBill Desk</a> without receiving personal data.</p>
 
@@ -728,11 +747,60 @@ function renderHomePage() {
       <a href="/tariff-data.json">tariff-data.json</a>
     </div>
 
+    <section class="card" aria-label="FairCare agent assistant">
+      <h2>Ask FairCare Agent</h2>
+      <p class="muted" style="margin-bottom: 10px;">Runs the published <code>faircare_tariff</code> multi-agent network in your browser against this site's read-only MCP endpoint.</p>
+      <details id="fcSettings" class="agent-settings">
+        <summary>
+          <span>AI model settings</span>
+          <span id="fcModeStatus" class="status-tag">Local MCP (no key)</span>
+        </summary>
+        <div class="agent-settings-body">
+          <div class="field">
+            <label for="fcPreset">Provider preset</label>
+            <select id="fcPreset">
+              <option value="https://api.otari.ai/api/v1|alibaba/qwen3.8-flash">Mozilla Otari (api.otari.ai)</option>
+              <option value="https://eu.api.otari.ai/api/v1|alibaba/qwen3.8-flash">Mozilla Otari EU (eu.api.otari.ai)</option>
+              <option value="https://api.openai.com/v1|gpt-4o-mini">OpenAI (api.openai.com)</option>
+              <option value="https://openrouter.ai/api/v1|openai/gpt-4o-mini">OpenRouter (openrouter.ai)</option>
+              <option value="https://generativelanguage.googleapis.com/v1beta/openai|gemini-2.5-flash">Google Gemini (generativelanguage.googleapis.com)</option>
+              <option value="https://api.groq.com/openai/v1|openai/gpt-oss-120b">Groq (api.groq.com)</option>
+              <option value="https://router.huggingface.co/v1|Qwen/Qwen2.5-72B-Instruct">Hugging Face (router.huggingface.co)</option>
+              <option value="http://localhost:11434/v1|llama3.2">Ollama local (localhost:11434)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="fcApiKey">API key (browser only)</label>
+            <input id="fcApiKey" data-agent-check="key" type="password" placeholder="otk_... or sk-..." autocomplete="off" />
+          </div>
+          <div class="field">
+            <label for="fcBaseUrl">Provider URL</label>
+            <input id="fcBaseUrl" type="url" value="https://api.otari.ai/api/v1" />
+          </div>
+          <div class="field">
+            <label for="fcModel">Model</label>
+            <input id="fcModel" type="text" value="alibaba/qwen3.8-flash" />
+          </div>
+          <div class="settings-actions">
+            <button id="fcClearKey" type="button" class="btn-secondary">Clear key</button>
+            <button id="fcSaveKey" data-agent-check="key-save" type="button">Save settings</button>
+          </div>
+        </div>
+      </details>
+      <div class="toolbar">
+        <input id="fcQuery" data-agent-check="input" type="text" placeholder="Ask about a CPT/HCPCS code (e.g. 99284, 36415), NCCI bundling, or patient rights..." aria-label="Ask FairCare agent" />
+        <button id="fcSend" data-agent-check="send" type="button">Ask</button>
+      </div>
+      <div id="fcThread" class="agent-thread" aria-live="polite">
+        <span class="muted" style="margin:0;">Enter a question to query the FairCare agent network locally or with your own model key.</span>
+      </div>
+    </section>
+
     <div class="card">
       <h2>Live MCP test (POST /mcp)</h2>
       <div class="toolbar">
         <select id="mcpRegion">${regionOptions}</select>
-        <button id="testBtn">Test lookup (5 sample codes)</button>
+        <button id="testBtn" type="button">Test lookup (5 sample codes)</button>
       </div>
       <pre id="out">Select Test lookup to call POST /mcp.</pre>
     </div>
@@ -752,9 +820,275 @@ function renderHomePage() {
         </table>
       </div>
     </div>
-  </div>
+  </main>
   <script>
     const REGION_MAP = ${JSON.stringify(REGION_FACTORS)};
+    const PROVIDERS = [
+      { prefix: "otk_v1_eu_", url: "https://eu.api.otari.ai/api/v1", model: "alibaba/qwen3.8-flash" },
+      { prefix: "otk_", url: "https://api.otari.ai/api/v1", model: "alibaba/qwen3.8-flash" },
+      { prefix: "sk-or-", url: "https://openrouter.ai/api/v1", model: "openai/gpt-4o-mini" },
+      { prefix: "AIza", url: "https://generativelanguage.googleapis.com/v1beta/openai", model: "gemini-2.5-flash" },
+      { prefix: "AQ.", url: "https://generativelanguage.googleapis.com/v1beta/openai", model: "gemini-2.5-flash" },
+      { prefix: "gsk_", url: "https://api.groq.com/openai/v1", model: "openai/gpt-oss-120b" },
+      { prefix: "hf_", url: "https://router.huggingface.co/v1", model: "Qwen/Qwen2.5-72B-Instruct" },
+      { prefix: "sk-proj-", url: "https://api.openai.com/v1", model: "gpt-4o-mini" },
+      { prefix: "sk-svcacct-", url: "https://api.openai.com/v1", model: "gpt-4o-mini" },
+      { prefix: "sk-", url: "https://api.openai.com/v1", model: "gpt-4o-mini" }
+    ];
+
+    const fcState = {
+      baseUrl: "https://api.otari.ai/api/v1",
+      model: "alibaba/qwen3.8-flash",
+      apiKey: "",
+      network: null,
+      mcpTools: null
+    };
+
+    function detectProvider(key) {
+      const k = String(key || "").trim();
+      if (!k || k.startsWith("sk-ant-")) return null;
+      let hit = null;
+      for (const p of PROVIDERS) {
+        if (k.startsWith(p.prefix) && (!hit || p.prefix.length > hit.prefix.length)) hit = p;
+      }
+      return hit;
+    }
+
+    const fcSettings = document.getElementById("fcSettings");
+    const fcPreset = document.getElementById("fcPreset");
+    const fcBaseUrl = document.getElementById("fcBaseUrl");
+    const fcModel = document.getElementById("fcModel");
+    const fcApiKey = document.getElementById("fcApiKey");
+    const fcModeStatus = document.getElementById("fcModeStatus");
+    const fcQuery = document.getElementById("fcQuery");
+    const fcSend = document.getElementById("fcSend");
+    const fcThread = document.getElementById("fcThread");
+    let fcManualRouter = false;
+
+    function syncFcStatus() {
+      const hasKey = Boolean(fcState.apiKey) || /^https?:\\/\\/(localhost|127\\.0\\.0\\.1)(:\\d+)?/i.test(fcState.baseUrl);
+      fcModeStatus.textContent = hasKey ? "BYOK: " + fcState.model.split("/").pop() : "Local MCP (no key)";
+    }
+
+    function applyFcDetected(rawKey) {
+      const hit = detectProvider(rawKey);
+      if (!hit) return;
+      const curBase = fcBaseUrl.value.trim().replace(/\\/+$/, "");
+      if (!fcManualRouter || curBase !== hit.url) {
+        fcBaseUrl.value = hit.url;
+        fcModel.value = hit.model;
+        for (const opt of fcPreset.options) {
+          if (opt.value.startsWith(hit.url + "|")) { fcPreset.value = opt.value; break; }
+        }
+        fcManualRouter = false;
+      }
+    }
+
+    fcPreset.addEventListener("change", () => {
+      const [u, m] = fcPreset.value.split("|");
+      fcBaseUrl.value = u;
+      fcModel.value = m;
+      fcManualRouter = true;
+    });
+    fcBaseUrl.addEventListener("input", () => { fcManualRouter = true; });
+    fcModel.addEventListener("input", () => { fcManualRouter = true; });
+    fcApiKey.addEventListener("input", (e) => applyFcDetected(e.target.value));
+
+    function saveFcSettings() {
+      const key = fcApiKey.value.trim();
+      if (key) applyFcDetected(key);
+      fcState.baseUrl = fcBaseUrl.value.trim().replace(/\\/+$/, "") || "https://api.otari.ai/api/v1";
+      fcState.model = fcModel.value.trim() || "alibaba/qwen3.8-flash";
+      fcState.apiKey = key;
+      syncFcStatus();
+      fcSettings.open = false;
+    }
+
+    document.getElementById("fcSaveKey").addEventListener("click", saveFcSettings);
+    fcApiKey.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { e.preventDefault(); saveFcSettings(); }
+    });
+    document.getElementById("fcClearKey").addEventListener("click", () => {
+      fcApiKey.value = "";
+      fcState.apiKey = "";
+      fcManualRouter = false;
+      syncFcStatus();
+    });
+
+    function appendTurn(question, answer) {
+      if (fcThread.querySelector("span.muted")) fcThread.innerHTML = "";
+      const wrap = document.createElement("div");
+      const q = document.createElement("div");
+      q.className = "turn-q";
+      q.textContent = "> " + question;
+      const a = document.createElement("div");
+      a.className = "turn-a";
+      a.textContent = answer;
+      wrap.append(q, a);
+      fcThread.appendChild(wrap);
+      fcThread.scrollTop = fcThread.scrollHeight;
+    }
+
+    async function loadNetwork() {
+      if (fcState.network) return fcState.network;
+      const res = await fetch("/faircare_tariff.network.json");
+      fcState.network = await res.json();
+      return fcState.network;
+    }
+
+    async function mcpRpc(method, params) {
+      const res = await fetch("/mcp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: "fc-" + Date.now(), method, params: params || {} })
+      });
+      return res.json();
+    }
+
+    async function discoverMcp() {
+      if (fcState.mcpTools) return fcState.mcpTools;
+      const rpc = await mcpRpc("tools/list", {});
+      fcState.mcpTools = (rpc && rpc.result && Array.isArray(rpc.result.tools)) ? rpc.result.tools : [];
+      return fcState.mcpTools;
+    }
+
+    async function runByokAgent(network, agentName, userText, depth) {
+      if (depth > 3) return "Max agent depth reached.";
+      const byName = new Map(network.tools.map((t) => [t.name, t]));
+      const def = byName.get(agentName);
+      if (!def) return "Unknown agent " + agentName;
+
+      const compiled = [];
+      const dispatch = new Map();
+      for (const ref of def.tools || []) {
+        if (typeof ref === "string") {
+          const sub = byName.get(ref);
+          if (sub && sub.instructions) {
+            compiled.push({
+              type: "function",
+              function: {
+                name: sub.name,
+                description: (sub.function && sub.function.description) || sub.instructions,
+                parameters: (sub.function && sub.function.parameters) || { type: "object", properties: { request: { type: "string" } } }
+              }
+            });
+            dispatch.set(sub.name, async (args) => runByokAgent(network, sub.name, typeof args === "string" ? args : JSON.stringify(args), depth + 1));
+          }
+        } else if (ref && typeof ref === "object" && ref.url) {
+          const discovered = await discoverMcp();
+          const allow = Array.isArray(ref.tools) && ref.tools.length ? new Set(ref.tools) : null;
+          for (const tool of discovered) {
+            if (allow && !allow.has(tool.name)) continue;
+            compiled.push({
+              type: "function",
+              function: {
+                name: tool.name,
+                description: tool.description || ("MCP tool " + tool.name),
+                parameters: tool.inputSchema || { type: "object", properties: {} }
+              }
+            });
+            dispatch.set(tool.name, async (args) => {
+              const rpc = await mcpRpc("tools/call", { name: tool.name, arguments: args || {} });
+              return rpc.result || rpc.error || rpc;
+            });
+          }
+        }
+      }
+
+      const messages = [
+        { role: "system", content: def.instructions || ("You are " + def.name + ".") },
+        { role: "user", content: userText }
+      ];
+
+      for (let step = 0; step < 6; step++) {
+        const body = { model: fcState.model, temperature: 0.1, messages };
+        if (compiled.length) { body.tools = compiled; body.tool_choice = "auto"; }
+        const headers = { "Content-Type": "application/json" };
+        if (fcState.apiKey) headers.Authorization = "Bearer " + fcState.apiKey;
+        const res = await fetch(fcState.baseUrl + "/chat/completions", {
+          method: "POST",
+          headers,
+          body: JSON.stringify(body)
+        });
+        if (!res.ok) {
+          const errTxt = await res.text();
+          throw new Error("Router error (" + res.status + "): " + errTxt.slice(0, 180));
+        }
+        const data = await res.json();
+        const msg = data && data.choices && data.choices[0] && data.choices[0].message;
+        if (!msg) return "No reply from model.";
+        const toolCalls = Array.isArray(msg.tool_calls) ? msg.tool_calls : [];
+        messages.push({ role: "assistant", content: typeof msg.content === "string" ? msg.content : "", ...(toolCalls.length ? { tool_calls: toolCalls } : {}) });
+        if (!toolCalls.length) return (msg.content || "").trim() || "Completed.";
+
+        for (const tc of toolCalls) {
+          const fn = tc.function && tc.function.name;
+          let parsedArgs = {};
+          try { parsedArgs = JSON.parse((tc.function && tc.function.arguments) || "{}"); } catch {}
+          const handler = dispatch.get(fn);
+          let out;
+          try {
+            out = handler ? await handler(parsedArgs) : { error: "Unknown tool " + fn };
+          } catch (err) {
+            out = { error: err.message };
+          }
+          messages.push({ role: "tool", tool_call_id: tc.id, name: fn, content: typeof out === "string" ? out : JSON.stringify(out) });
+        }
+      }
+      return "Finished tool turns.";
+    }
+
+    async function runLocalMcp(question) {
+      const codes = Array.from(new Set((question.match(/\\b(?:\\d{5}|[A-V]\\d{4})\\b/gi) || []).map((c) => c.toUpperCase())));
+      if (/right|surprises|501\\(r\\)|charity|hipaa|fdcpa|debt/i.test(question)) {
+        const rpc = await mcpRpc("tools/call", { name: "get_patient_rights", arguments: { scenario: question } });
+        const list = (rpc.result && rpc.result.structuredContent && rpc.result.structuredContent.protections) || [];
+        return list.map((p) => p.title + ": " + p.detail).join("\\n");
+      }
+      const targetCodes = codes.length ? codes : ["99284", "93000", "80053", "36415"];
+      const rateRpc = await mcpRpc("tools/call", { name: "lookup_cpt_rate", arguments: { codes: targetCodes, region: document.getElementById("mcpRegion").value } });
+      const ncciRpc = await mcpRpc("tools/call", { name: "check_bundling_rules", arguments: { codes: targetCodes } });
+      const lines = [];
+      const bm = (rateRpc.result && rateRpc.result.structuredContent && rateRpc.result.structuredContent.benchmarks) || {};
+      for (const [c, v] of Object.entries(bm)) {
+        lines.push(c + " (" + v.name + "): Medicare $" + v.medicareRate + ", FairCare $" + v.fairRate);
+      }
+      const conflicts = (ncciRpc.result && ncciRpc.result.structuredContent && ncciRpc.result.structuredContent.conflicts) || [];
+      if (conflicts.length) {
+        lines.push("NCCI bundling alerts: " + conflicts.map((c) => c.secondaryCode + " in " + c.primaryCode).join(", "));
+      }
+      return lines.join("\\n") || "No matching codes found in catalog.";
+    }
+
+    async function handleAsk() {
+      const q = fcQuery.value.trim();
+      if (!q) return;
+      fcQuery.value = "";
+      fcSend.disabled = true;
+      fcSend.textContent = "Running...";
+      try {
+        const useByok = Boolean(fcState.apiKey) || /^https?:\\/\\/(localhost|127\\.0\\.0\\.1)(:\\d+)?/i.test(fcState.baseUrl);
+        let answer;
+        if (useByok) {
+          const net = await loadNetwork();
+          answer = await runByokAgent(net, "faircare_coordinator", q, 0);
+        } else {
+          answer = await runLocalMcp(q);
+        }
+        appendTurn(q, answer);
+      } catch (err) {
+        appendTurn(q, "Error: " + err.message);
+      } finally {
+        fcSend.disabled = false;
+        fcSend.textContent = "Ask";
+      }
+    }
+
+    fcSend.addEventListener("click", handleAsk);
+    fcQuery.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { e.preventDefault(); handleAsk(); }
+    });
+
     document.getElementById("testBtn").addEventListener("click", async () => {
       const out = document.getElementById("out");
       const region = document.getElementById("mcpRegion").value;
@@ -805,30 +1139,34 @@ function renderHomePage() {
 function renderBridgeHtml() {
   return `<!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="robots" content="noindex"><title>FairCare Peer Action Bridge</title></head>
-<body>
-<script type="module">
-  window.addEventListener("message", async (event) => {
-    const msg = event.data;
-    if (!msg || msg.protocol !== "oaw-action-bridge/v1") return;
-    const validOrigin = typeof event.origin === "string" && (/^https:\\/\\//i.test(event.origin) || /^http:\\/\\/(localhost|127\\.0\\.0\\.1)(:\\d+)?$/i.test(event.origin));
-    if (!event.ports?.[0] && !validOrigin) return;
-    const reply = (p) => event.ports?.[0] ? event.ports[0].postMessage(p) : event.source?.postMessage(p, event.origin);
-    if (msg.type === "list_actions") {
-      reply({ ok: true, network: "faircare_tariff", actions: ["lookup_cpt_rate", "check_bundling_rules", "get_patient_rights"] });
-    } else if (msg.type === "invoke") {
-      const res = await fetch("/mcp", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ jsonrpc: "2.0", id: "bridge", method: "tools/call", params: { name: msg.action, arguments: msg.args || {} } })
-      });
-      reply({ ok: true, result: await res.json() });
-    }
-  });
-</script>
-</body>
+<head>
+  <meta charset="utf-8" />
+  <meta name="robots" content="noindex" />
+  <title>FairCare Peer Action Bridge</title>
+  <script type="module" src="/bridge/action-bridge.js"></script>
+</head>
+<body></body>
 </html>`;
 }
+
+const BRIDGE_JS = `window.addEventListener("message", async (event) => {
+  const msg = event.data;
+  if (!msg || msg.protocol !== "oaw-action-bridge/v1") return;
+  const validOrigin = typeof event.origin === "string" && (/^https:\\/\\//i.test(event.origin) || /^http:\\/\\/(localhost|127\\.0\\.0\\.1)(:\\d+)?$/i.test(event.origin));
+  if (!event.ports?.[0] && !validOrigin) return;
+  const reply = (p) => event.ports?.[0] ? event.ports[0].postMessage(p) : event.source?.postMessage(p, event.origin);
+  if (msg.type === "list_actions") {
+    reply({ ok: true, network: "faircare_tariff", actions: ["lookup_cpt_rate", "check_bundling_rules", "get_patient_rights"] });
+  } else if (msg.type === "invoke") {
+    const res = await fetch("/mcp", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: "bridge", method: "tools/call", params: { name: msg.action, arguments: msg.args || {} } })
+    });
+    reply({ ok: true, result: await res.json() });
+  }
+});
+`;
 
 export default {
   async fetch(request) {
@@ -890,8 +1228,22 @@ export default {
         headers: {
           ...CORS_HEADERS,
           "Content-Type": "text/html; charset=utf-8",
-          "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors *;"
+          "Content-Security-Policy": "default-src 'none'; script-src 'self'; connect-src 'self'; frame-ancestors *;"
         }
+      });
+    }
+    if (path === "/bridge/action-bridge.js") {
+      return new Response(BRIDGE_JS, {
+        headers: {
+          ...CORS_HEADERS,
+          "Content-Type": "text/javascript; charset=utf-8"
+        }
+      });
+    }
+    if (path === "/bridge/agent-manifest.json") {
+      return jsonResponse({
+        networks: [{ name: "faircare_tariff" }],
+        actions: { version: 1 }
       });
     }
     if (path === "/" || path === "/index.html") {
@@ -901,7 +1253,7 @@ export default {
           "Content-Type": "text/html; charset=utf-8",
           "X-Frame-Options": "DENY",
           "Content-Security-Policy":
-            "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none';"
+            "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self' https: http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'self'; frame-ancestors 'none';"
         }
       });
     }

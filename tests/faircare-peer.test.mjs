@@ -42,6 +42,8 @@ test("FairCare Peer discovery artifacts pass OAW MVP 0.3 validation with CORS & 
     "/.well-known/agent-card.json",
     "/tariff-data.json",
     "/bridge/action-bridge.html",
+    "/bridge/action-bridge.js",
+    "/bridge/agent-manifest.json",
     "/"
   ];
 
@@ -60,6 +62,12 @@ test("FairCare Peer discovery artifacts pass OAW MVP 0.3 validation with CORS & 
   assert.equal(mCheck.valid, true, mCheck.errors.join("; "));
   assert.equal(nCheck.valid, true, nCheck.errors.join("; "));
   assert.equal(nCheck.frontAgent, "faircare_coordinator");
+
+  const homeHtml = await (await reqPeer("/")).text();
+  assert.ok(homeHtml.includes('data-agent-check="input"'));
+  assert.ok(homeHtml.includes('data-agent-check="send"'));
+  assert.ok(homeHtml.includes('data-agent-check="key"'));
+  assert.ok(homeHtml.includes('data-agent-check="key-save"'));
 
   const optRes = await reqPeer("/mcp", { method: "OPTIONS" });
   assert.equal(optRes.status, 204);

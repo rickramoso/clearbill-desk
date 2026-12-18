@@ -1,0 +1,10 @@
+{
+  "networks": [
+    {
+      "name": "clearbill_desk"
+    }
+  ],
+  "actions": {
+    "version": 1
+  }
+}
